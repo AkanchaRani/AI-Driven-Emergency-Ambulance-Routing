@@ -1,14 +1,25 @@
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3
+web/node_modules/
+web/dist/
 .env
+
 .env.*
 !.env.example
-**/venv/
-**/.venv/
-**/node_modules/
-**/__pycache__/
-*.pyc
-*.log
+
+# Private data and generated local files
+*.sqlite
+*.sqlite3-*
+*.db
+*.db-*
 *.dump
-*.bak
-# Keep internal development notes local
-DEMO_GUIDE.md
-PROJECT_PROGRESS.md
+*.backup
+*.pem
+*.key
+*.pfx
+venv/
+node_modules/
+dist/
+backups/

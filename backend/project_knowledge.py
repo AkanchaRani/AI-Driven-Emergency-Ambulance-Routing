@@ -1,0 +1,73 @@
+"""Reviewed assistant context. Sources refer to the implementation and API guide."""
+STAFF = {"dispatcher", "crew", "administrator", "super_admin", "supervisor"}
+ADMIN = {"administrator", "super_admin", "supervisor"}
+
+# id, title, prompt, English, Hinglish, retrieval phrases, allowed roles
+GUIDES = [
+    ("routing", "Routing algorithm", "How does Dijkstra choose a route?",
+     "On the simulation graph, Dijkstra minimizes total traffic-weighted travel cost and skips closed edges. An eligible OSRM route can provide street geometry when the service is configured.",
+     "Simulation graph mein Dijkstra traffic-weighted travel cost kam karta hai aur closed roads hata deta hai. OSRM configure ho to eligible route ke liye street geometry mil sakti hai.",
+     ("dijkstra", "shortest path", "routing algorithm", "weighted route", "डाइकस्ट्रा"), STAFF),
+    ("eta-model", "ETA model", "How does ML calculate ETA?",
+     "The Random Forest regressor estimates simulated ETA using route distance, base travel time and congestion. The code uses base travel time times congestion outside the training range, and returns zero for zero distance.",
+     "Random Forest route distance, base travel time aur congestion se simulated ETA estimate karta hai. Training range ke bahar base time ko congestion se multiply kiya jata hai. Zero distance par ETA zero hai.",
+     ("ml-based eta", "ml eta", "eta model", "calculate eta", "eta calculate", "eta kaise", "random forest"), STAFF),
+    ("unit-choice", "Ambulance recommendations", "How are ambulances ranked?",
+     "PulseRoute checks for available ambulances in the selected city. Critical incidents require ALS. Eligible ambulances are ranked by pickup ETA and then distance. An operator reviews and confirms dispatch.",
+     "PulseRoute selected city mein available ambulance check karta hai. Critical incident ko ALS chahiye. Pehle pickup ETA, phir distance se rank hoti hain. Operator dispatch confirm karta hai.",
+     ("ambulances ranked", "ambulance ranked", "ambulance recommendation", "ambulance selection", "choose an ambulance", "als", "ambulance kaise"), STAFF),
+    ("hospital-choice", "Hospital recommendations", "How are hospitals ranked?",
+     "PulseRoute checks simulated beds and required facilities in the selected city. Critical cases need Emergency and ICU, and road accidents also require Trauma. Eligible hospitals are ranked by ETA, then distance, then more available beds.",
+     "Selected city mein simulated beds aur facilities check hoti hain. Critical case ko Emergency aur ICU chahiye, aur road accident mein Trauma bhi chahiye. Ranking ETA, distance, phir zyada beds se hoti hai.",
+     ("hospitals ranked", "hospital recommendation", "icu recommendation", "अस्पताल recommendation", "hospital selection", "hospitals recommended", "choose a hospital", "trauma", "icu", "hospital kaise"), STAFF),
+    ("public-report", "Public reporting", "How do I file or track a public report?",
+     "Open Report Emergency. Guests can submit without signing in and use their private tracking code in Track a report. Signed-in public accounts can also see reports they submitted in My reports. This is a simulation. For a real emergency in India, call 112.",
+     "Report Emergency kholein. Guest bina login report bhej sakte hain aur Track a report mein private tracking code use kar sakte hain. Login karke bheji reports My reports mein milti hain. Yeh simulation hai. India mein actual emergency ke liye 112 call karein.",
+     ("public report", "public reporting", "tracking code", "my reports", "track a report", "guest report", "without an account", "guest", "report", "रिपोर्ट"), {"public"}),
+    ("public-location", "Public location selection", "How do I select the accident location?",
+     "Search for an Indian address or landmark and select the matching result, or choose Use my location to request device permission. Review the detected address and coordinates before confirming the accident location. If lookup fails, adjust the map pin or search manually. Device accuracy and mapped addresses can be approximate.",
+     "Indian address ya landmark search karke sahi result chunein, ya Use my location se device permission dein. Detected address aur coordinates check karke accident location confirm karein. Lookup fail ho to pin adjust karein ya manually search karein. Location approximate ho sakti hai.",
+     ("location", "address", "pin", "gps", "geolocation", "landmark", "map", "pata", "जगह", "पता"), {"public"}),
+    ("public-account", "Public account setup", "How do I register a public account?",
+     "On the sign-in page choose Create Account, then Public Account. A public account can sign in without staff approval and track reports submitted while signed in. It cannot access staff dashboards.",
+     "Sign-in page par Create Account, phir Public Account chunein. Staff approval ki zarurat nahi. Login karke bheji reports track kar sakte hain. Staff dashboard public account ko nahi milta.",
+     ("public account", "register", "registration", "approval", "login", "password", "account", "पंजीकरण"), {"public"}),
+    ("crew", "Ambulance personnel workspace", "Which missions can ambulance personnel see?",
+     "Ambulance Personnel can see only missions assigned to their own unit. Open an assigned mission to see its active leg and update simulated progress. The Emergency Operator confirms dispatch.",
+     "Ambulance Personnel ko sirf apni unit ki assigned missions dikhti hain. Assigned mission kholkar current leg dekhein aur simulated progress update karein. Dispatch Emergency Operator confirm karta hai.",
+     ("own unit", "my unit", "assigned mission", "assigned to me", "crew", "ambulance personnel", "driver", "मेरी यूनिट"), STAFF),
+    ("admin-approval", "Staff approval", "How do I review pending staff registrations?",
+     "Open User Management and find Pending Approvals. Verify the applicant, choose an authorized staff role and assign a unit for Ambulance Personnel, then approve or reject the request. The applicant signs in after approval.",
+     "User Management mein Pending Approvals kholein. Applicant verify karein, staff role chunein, Ambulance Personnel ke liye unit assign karein, phir approve ya reject karein.",
+     ("pending approvals", "review staff", "approve a staff", "approve staff", "reject a request", "user management", "approval"), ADMIN),
+    ("public-queue", "Operator public report review", "How do I review a public report before dispatch?",
+     "Open Public reports to review pending submissions. Verify the report first. Then use it to prepare the simulated incident, analyze recommendations and confirm dispatch as the operator.",
+     "Public reports mein pending submission review karke verify karein. Phir simulated incident banayein, recommendations analyze karein aur operator dispatch confirm karein.",
+     ("public report", "pending review", "verify a report", "public queue"), {"dispatcher"}),
+]
+
+SOURCES = {
+    "routing": "Routing implementation · backend/routing.py",
+    "eta-model": "ETA implementation · backend/models.py",
+    "unit-choice": "Recommendation API · docs/API.md · backend/main.py",
+    "hospital-choice": "Recommendation API · docs/API.md · backend/main.py",
+    "public-report": "Public reporting guide · docs/API.md · web/PublicPortal.jsx",
+    "public-location": "Public location controls · web/PublicPortal.jsx · web/PublicReportMap.jsx",
+    "public-account": "Public registration workflow · web/Auth.jsx · backend/public_portal.py",
+    "crew": "Mission access rules · backend/operations.py",
+    "admin-approval": "User Management · web/Operations.jsx · backend/admin.py",
+    "public-queue": "Public report review · web/PublicQueue.jsx · backend/public_portal.py",
+}
+
+FOLLOW_STEPS = {
+    "routing": ("Traffic changes edge costs, so a longer route can win if it has a lower total cost.", "Traffic se edge cost badalti hai. Kam total cost wala lamba route bhi select ho sakta hai."),
+    "eta-model": ("An ETA applies to one simulated leg. Pickup and hospital legs can have different ETAs.", "ETA ek simulated leg ka hai. Pickup aur hospital ke ETA alag ho sakte hain."),
+    "unit-choice": ("Review the pickup leg in the recommendations before confirming dispatch.", "Confirm karne se pehle recommendation mein pickup leg dekhein."),
+    "hospital-choice": ("Review the hospital recommendation before confirming dispatch, since capacity may have changed.", "Confirm karne se pehle hospital recommendation review karein. Capacity badal sakti hai."),
+    "public-report": ("Each public report starts as Pending Review. Check My reports or Track a report for the next update.", "Har public report Pending Review se shuru hoti hai. Update ke liye My reports ya Track a report dekhein."),
+    "public-location": ("After confirming the location, select Required assistance, describe the fictional emergency, and submit the simulated report.", "Location confirm karne ke baad Required assistance chunein, fictional emergency describe karein aur simulated report submit karein."),
+    "public-account": ("After signing in, use Report Emergency to submit a report tied to the account.", "Login ke baad Report Emergency se report bhejein. Report account ke saath link hogi."),
+    "crew": ("After pickup, tracking switches to the hospital leg. Update progress from the assigned mission.", "Pickup ke baad hospital leg dikhta hai. Assigned mission se progress update karein."),
+    "admin-approval": ("After approval, the staff member signs in with the original credentials and opens the assigned workspace.", "Approval ke baad staff apne original credentials se assigned workspace kholega."),
+    "public-queue": ("After dispatch, the public tracking status can reflect simulated mission progress.", "Dispatch ke baad public tracking mein simulated mission progress dikh sakti hai."),
+}

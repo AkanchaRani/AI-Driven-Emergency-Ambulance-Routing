@@ -1,0 +1,45 @@
+{
+  "baseline_allocation": {
+    "rounds": 20,
+    "duplicate_acknowledgments": 20,
+    "lost_acknowledged_reservations": 20,
+    "consistent_rounds": 0,
+    "mean_attempt_latency_ms": 25.891
+  },
+  "atomic_allocation": {
+    "rounds": 20,
+    "duplicate_acknowledgments": 0,
+    "lost_acknowledged_reservations": 0,
+    "consistent_rounds": 20,
+    "mean_attempt_latency_ms": 22.106
+  },
+  "route_replay": {
+    "baseline_switches": 138,
+    "stability_switches": 61,
+    "stability_retained_different_path": 60,
+    "closure_violations": 0,
+    "origin_destination_pairs": 47,
+    "updates": 329,
+    "mean_extra_weighted_minutes": 0.08,
+    "max_extra_weighted_minutes": 2.912,
+    "mean_baseline_compute_ms": 0.521,
+    "mean_stability_compute_ms": 0.538
+  },
+  "moving_baseline": {
+    "completed_pickups": 47,
+    "scenarios": 47,
+    "mean_weighted_minutes_to_scene": 14.442
+  },
+  "moving_stability": {
+    "completed_pickups": 47,
+    "scenarios": 47,
+    "mean_weighted_minutes_to_scene": 13.8
+  },
+  "model_evaluation": {
+    "dataset": "synthetic",
+    "training_rows": 1120,
+    "test_rows": 280,
+    "severity_accuracy": 1.0,
+    "eta_mae_minutes": 1.705
+  }
+}

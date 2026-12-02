@@ -1,0 +1,91 @@
+.lp {color:#f3fafb;background:#0b1a2b;min-height:100dvh;font-family:"Segoe UI",Arial,sans-serif}
+.lp .lp-wrap {width:min(1280px,calc(100% - 72px));margin-inline:auto}
+.lp .lp-header,.lp .lp-header nav,.lp .lp-brand,.lp .lp-notice .lp-wrap,.lp .lp-actions,.lp .lp-kicker {display:flex;align-items:center}
+.lp .lp-header {min-height:70px;justify-content:space-between;gap:12px}
+.lp a {color:inherit;text-decoration:none}
+.lp a:focus-visible {outline:3px solid #77decb;outline-offset:4px}
+.lp .lp-brand {gap:9px;font-size:22px;font-weight:750;letter-spacing:-.6px}
+.lp .lp-brand svg {color:#68dec6}
+.lp .lp-header nav {gap:24px;font-size:14px;font-weight:650}
+.lp .lp-header nav a {padding-block:10px}
+.lp .lp-header nav a:hover {color:#80e4d2}
+.lp .lp-notice {color:#142c3b;background:#d8f4ea}
+.lp .lp-notice .lp-wrap {gap:10px;padding-block:11px;line-height:1.45}
+.lp .lp-notice svg {flex:none}
+.lp .lp-notice a {text-decoration:underline;text-underline-offset:3px}
+.lp .lp-hero {background:linear-gradient(90deg,#0a192bf5 3%,#0a192bc9 34%,#0a192b24 85%),url('./landing-ambulance.webp') center 53%/cover no-repeat,#142e42}
+.lp .lp-hero-inner {min-height:525px;display:flex;align-items:center;padding-block:60px}
+.lp .lp-copy {max-width:660px}
+.lp .lp-kicker {gap:8px;color:#89e4d4;font-weight:650;letter-spacing:.09em;text-transform:uppercase;font-size:12px}
+.lp h1 {font-size:clamp(42px,5.4vw,78px);line-height:1.02;letter-spacing:-.055em;margin:15px 0 18px}
+.lp h1 em {font-style:normal;color:#91e6d8}
+.lp .lp-copy>p:not(.lp-kicker) {color:#e0edf2;font-size:18px;max-width:450px}
+.lp .lp-actions {gap:12px;flex-wrap:wrap;margin-top:26px}
+.lp .lp-actions a {display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:10px 17px;border-radius:8px;font-weight:700;transition:background-color .16s}
+.lp .lp-primary {color:#082a29;background:#80e1cb}
+.lp .lp-primary:hover {background:#a4f1df}
+.lp .lp-secondary {background:#122b40e8;border:1px solid #8ba4b1}
+.lp .lp-secondary:hover {background:#23475a}
+.lp .lp-workflow {padding-block:26px 35px}
+.lp .lp-workflow h2 {font-size:22px}
+.lp .lp-workflow ol {padding:0;margin:17px 0 0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.lp .lp-workflow li {display:flex;gap:12px;padding-top:13px;border-top:1px solid #446075}
+.lp .lp-workflow li svg {flex:none;color:#83dfcd}
+.lp .lp-workflow li p {margin-top:4px;color:#c4d6e2}
+@media(max-width:650px){
+  .lp .lp-wrap {width:calc(100% - 32px)}
+  .lp .lp-header {min-height:57px}
+  .lp .lp-brand {font-size:18px}
+  .lp .lp-header nav {gap:12px;font-size:13px}
+  .lp .lp-notice .lp-wrap {font-size:13px;align-items:flex-start}
+  .lp .lp-hero {background:linear-gradient(180deg,#0a192a0d 12%,#0a192a75 40%,#0a192b 72%),url('./landing-ambulance-mobile.webp') center top/100% auto no-repeat,#0a192b}
+  .lp .lp-hero-inner {min-height:0;padding-block:185px 25px}
+  .lp .lp-copy>p:not(.lp-kicker) {font-size:15px}
+  .lp .lp-workflow ol {grid-template-columns:1fr;gap:12px}
+  .lp .lp-workflow {padding-top:14px}
+}
+@media(prefers-reduced-motion:reduce){.lp .lp-actions a {transition:none}}
+
+.lp .lp-brand small {display:block;font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:#abc2d2}
+.lp .lp-brand-icon {display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#146053}
+.lp .lp-brand-icon svg {color:#effffb}
+.lp .lp-header nav a:last-child {border:1px solid #547587;border-radius:8px;padding-inline:14px}
+.lp .lp-workflow {padding-block:34px 38px}
+.lp .lp-workflow ol {grid-template-columns:repeat(4,minmax(0,1fr))}
+.lp .lp-workflow li {align-items:flex-start}
+.lp .lp-step-icon {display:grid;place-items:center;position:relative;flex:none;width:37px;height:37px;border-radius:8px;background:#143a43}
+.lp .lp-step-icon span {position:absolute;right:-5px;top:-5px;background:#88dfce;color:#102e36;border-radius:100%;width:15px;text-align:center;font-size:10px;font-weight:700}
+.lp .lp-showcase {background:#102438;border-block:1px solid #264357}
+.lp .lp-showcase-inner {display:grid;grid-template-columns:1.12fr 1fr;gap:clamp(20px,5vw,72px);padding-block:40px;align-items:center}
+.lp .lp-showcase h2 {font-size:clamp(23px,3vw,32px);letter-spacing:-.025em}
+.lp .lp-feature-list {padding:0;margin:16px 0 0;list-style:none}
+.lp .lp-feature-list li {display:flex;gap:13px;padding:12px 0;border-top:1px solid #325064}
+.lp .lp-feature-list svg {flex:none;color:#82dfcc}
+.lp .lp-feature-list p,.lp .lp-footer p,.lp .lp-journey small {color:#c4d6e2}
+.lp .lp-journey {margin:0;padding:clamp(16px,3vw,30px);background:#0c1c2d;border:1px solid #395c70;border-radius:14px}
+.lp .lp-journey figcaption strong {display:block;font-size:19px}
+.lp .lp-journey figcaption span {display:block;color:#a9c5d4;margin-top:4px}
+.lp .lp-journey ol {padding:0;margin:22px 0;list-style:none}
+.lp .lp-journey li {display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:12px;position:relative;padding-bottom:17px}
+.lp .lp-journey li:not(:last-child)::after {content:'';position:absolute;left:20px;top:42px;bottom:0;border-left:2px dashed #62b9aa}
+.lp .lp-journey li>span {display:grid;place-items:center;grid-row:span 2;background:#16464b;color:#97edda;border-radius:50%;height:42px}
+.lp .lp-journey li>strong {align-self:end}
+.lp .lp-journey a {display:inline-flex;align-items:center;gap:8px;color:#93e4d5}
+.lp .lp-footer {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-block:32px 40px}
+.lp .lp-footer h2 {margin-bottom:9px}
+.lp .lp-footer details {margin-bottom:7px}
+.lp .lp-footer summary {cursor:pointer;padding-block:4px}
+.lp .lp-footer a {color:#93e4d5;text-decoration:underline}
+.lp .lp-journey a:hover,.lp .lp-footer summary:hover {color:#c2fff0;text-decoration:underline}
+.lp #lp-how {scroll-margin-top:1rem}
+@media(max-width:900px){.lp .lp-workflow ol {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+  .lp .lp-nav-overview {display:none}
+  .lp .lp-workflow ol,.lp .lp-showcase-inner,.lp .lp-footer {grid-template-columns:minmax(0,1fr)}
+  .lp .lp-showcase-inner {padding-block:30px}
+  .lp .lp-header nav a:last-child {padding-inline:8px}
+}
+
+@media(prefers-reduced-motion:no-preference){
+  html:has(.lp) {scroll-behavior:smooth}
+}
