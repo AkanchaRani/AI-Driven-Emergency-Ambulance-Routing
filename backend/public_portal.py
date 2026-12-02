@@ -205,7 +205,7 @@ class Review(BaseModel):
 def initialize():
     with store.connection() as (conn, p):
         conn.execute("CREATE TABLE IF NOT EXISTS public_limits (scope TEXT NOT NULL, bucket TEXT NOT NULL, "
-                     "window BIGINT NOT NULL, hits INTEGER NOT NULL, PRIMARY KEY(scope, bucket, window))")
+                     "\"window\" BIGINT NOT NULL, hits INTEGER NOT NULL, PRIMARY KEY(scope, bucket, \"window\"))")
         conn.execute("CREATE TABLE IF NOT EXISTS public_secret (id INTEGER PRIMARY KEY, salt TEXT NOT NULL)")
         conn.execute(f"INSERT INTO public_secret VALUES (1,{p}) ON CONFLICT (id) DO NOTHING", (token_hex(32),))
 
@@ -216,9 +216,9 @@ def limit(request, scope, maximum):
         salt = conn.execute("SELECT salt FROM public_secret WHERE id=1").fetchone()[0]
         host = request.client.host if request.client else "unknown"
         bucket = sha256(f"{salt}:{host}".encode()).hexdigest()
-        conn.execute(f"DELETE FROM public_limits WHERE window < {p}", (window - 1,))
+        conn.execute(f"DELETE FROM public_limits WHERE \"window\" < {p}", (window - 1,))
         result = conn.execute(f"INSERT INTO public_limits VALUES ({p},{p},{p},1) "
-                              "ON CONFLICT (scope,bucket,window) DO UPDATE SET hits=public_limits.hits+1 "
+                              "ON CONFLICT (scope,bucket,\"window\") DO UPDATE SET hits=public_limits.hits+1 "
                               f"WHERE public_limits.hits < {p}", (scope, bucket, window, maximum))
         if result.rowcount != 1:
             raise HTTPException(429, "Too many attempts. Try again in a few minutes.",

@@ -23,3 +23,4 @@ venv/
 node_modules/
 dist/
 backups/
+!/.env.production.example

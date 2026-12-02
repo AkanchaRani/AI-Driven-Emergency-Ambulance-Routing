@@ -4,6 +4,8 @@ import json
 import os
 import sqlite3
 
+from psycopg import Error as PostgresError, connect
+
 from . import relationships
 from .routing import DEFAULT_CITY, HOSPITALS, UNITS, extra_inventory
 
@@ -14,9 +16,7 @@ DB_PATH = os.environ.get("AMBULANCE_DB", "ambulance-demo.sqlite3")
 @contextmanager
 def connection():
     if DATABASE_URL:
-        import psycopg
-
-        with psycopg.connect(DATABASE_URL) as conn:
+        with connect(DATABASE_URL, connect_timeout=5) as conn:
             yield conn, "%s"
     else:
         conn = sqlite3.connect(DB_PATH)

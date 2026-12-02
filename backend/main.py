@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import admin, auth, geocode, geography, helpdesk, history, operations, public_portal, resources, store
+from . import admin, auth, deployment, geocode, geography, helpdesk, history, operations, public_portal, resources, store
 from .models import METRICS, SEVERITY_FIELDS, classify, predict_eta
 from .routing import (CITIES, DEFAULT_CITY, EDGES, NODES, SITES, TRAFFIC, advance_position,
                       distance, route, simulated_route)
@@ -69,6 +69,7 @@ class Update(BaseModel):
 @asynccontextmanager
 async def lifespan(_app):
     load_local_environment()
+    deployment.validate_configuration()
     store.initialize()
     auth.initialize()
     store.initialize_relationships()
@@ -87,6 +88,22 @@ app.include_router(helpdesk.router)
 app.include_router(geocode.router)
 app.include_router(geography.router)
 app.include_router(public_portal.router)
+
+app.middleware("http")(deployment.guard)
+
+
+@app.get("/api/ready", include_in_schema=False)
+def readiness(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with store.connection() as (conn, _):
+            ready = conn.execute("SELECT 1 FROM dispatch_state WHERE id=1").fetchone()
+    except (store.sqlite3.Error, store.PostgresError):
+        ready = None
+    if not ready:
+        raise HTTPException(503, "Database unavailable.", headers={"Cache-Control": "no-store"})
+    return {"status": "ready"}
+
 
 
 def now():

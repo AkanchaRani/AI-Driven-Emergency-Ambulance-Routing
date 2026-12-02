@@ -65,3 +65,5 @@ The production build is written to `web/dist`. FastAPI can serve this build afte
 ## Team responsibilities
 
 The four MCA workstreams cover maps and routing, backend and database, frontend, and AI/ML. The team shares integration, testing, documentation and demonstration responsibilities. See [architecture](docs/ARCHITECTURE.md), [API](docs/API.md) and [academic experiments](docs/ALGORITHM-AND-EXPERIMENT.md).
+
+For cloud setup and account provisioning, see [Deployment](docs/DEPLOYMENT.md).
