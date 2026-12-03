@@ -23,7 +23,7 @@ function token() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, view="report", onNavigate}) {
+export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sessionNotice, view="report", onNavigate}) {
   const [assistantOpen,setAssistantOpen] = useState(false);
   const [description,setDescription]=useState('');
   const [photo,setPhoto]=useState(null);
@@ -169,11 +169,17 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, view
   const trackForm = useRef(null);
   const retry = useRef(null);
   const graph = cities?.[city] ?? india;
+  const needsMap = view==="report" || (view==="track" && Boolean(tracked?.tracking?.ambulance_point));
   useEffect(()=>{
-    Promise.all([api('/public/cities'),api('/public/map/config')]).then(([graphs,config])=>{
-      setCities(graphs);
-      setMapConfig(config);
-    }).catch(()=>setError('The map could not load. Refresh to try again.'));
+    if (!needsMap || mapConfig) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(65000)]);
+    Promise.all([api('/public/cities','GET',undefined,signal),api('/public/map/config','GET',undefined,signal)])
+      .then(([graphs,config])=>{setCities(graphs);setMapConfig(config);})
+      .catch(()=>{if (!controller.signal.aborted) setError('The map could not load. Refresh to try again.');});
+    return ()=>controller.abort();
+  },[needsMap,mapConfig]);
+  useEffect(()=>{
     return ()=>{
       capture.current?.abort();
       watchGeneration.current+=1;
@@ -348,6 +354,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, view
       </nav>
     </header>
     {sessionError && <p className="error" role="alert">{sessionError}</p>}
+    {sessionNotice}
     <div className="public-alert"><Phone size={16}/><p><strong>Real emergency in India? Call <a href="tel:112">112</a>.</strong> PulseRoute is an academic simulation and cannot contact emergency services.</p></div>
     <section className="public-hero">
       <div>

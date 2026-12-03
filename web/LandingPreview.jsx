@@ -16,7 +16,7 @@ const features = [
   [Radio, 'Simulated ambulance tracking', 'See the simulated position and journey stage as personnel progress the mission.'],
 ];
 
-export default function LandingPreview() {
+export default function LandingPreview({sessionNotice}) {
   return <main className="lp">
     <header className="lp-header lp-wrap">
       <a className="lp-brand" href="/"><span className="lp-brand-icon"><Activity size={22}/></span><span>PulseRoute<small>Emergency Dispatch</small></span></a>
@@ -29,6 +29,7 @@ export default function LandingPreview() {
     <aside className="lp-notice">
       <div className="lp-wrap"><Phone size={17} aria-hidden="true"/><span><strong>Real emergency in India? <a href="tel:112">Call 112.</a></strong> PulseRoute is an academic simulation and cannot contact emergency services.</span></div>
     </aside>
+    <div className="lp-wrap">{sessionNotice}</div>
     <section className="lp-hero">
       <div className="lp-wrap lp-hero-inner">
         <div className="lp-copy">

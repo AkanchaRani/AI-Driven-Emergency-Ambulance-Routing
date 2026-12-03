@@ -1,5 +1,5 @@
 import LandingPreview from './LandingPreview';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, ArrowRight, ShieldCheck, Siren, UserRound} from 'lucide-react';
 
 export async function api(path, method='GET', body, signal) {
@@ -7,12 +7,13 @@ export async function api(path, method='GET', body, signal) {
     method, signal, headers:body ? {'Content-Type':'application/json'} : {}, body:JSON.stringify(body)
   });
   if (response.status === 204) return null;
-  const data = await response.json();
+  const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
   if (!response.ok) {
-    const error = new Error(typeof data.detail === 'string' ? data.detail : 'Check the inputs and try again.');
+    const error = new Error(typeof data?.detail === 'string' ? data.detail : 'Check the inputs and try again.');
     error.status = response.status;
     throw error;
   }
+  if (data === null) throw new Error('The service returned an unexpected response. Please try again.');
   return data;
 }
 
@@ -35,12 +36,53 @@ export function Session({Dashboard, Portal}) {
   const registration = mode==='staff-register' || mode==='public-register';
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
-  useEffect(()=>{
-    api('/auth/me').then(setUser).catch(err=>{
-      if (err.status !== 401) setError(err.message);
-      setUser(null);
-    });
+  const check = useRef(null);
+  const [sessionStatus,setSessionStatus] = useState('checking');
+
+  const verifySession = useCallback(async ()=>{
+    check.current?.abort();
+    const controller = new AbortController();
+    check.current = controller;
+    setSessionStatus('checking');
+    const slow = setTimeout(()=>{
+      if (!controller.signal.aborted) setSessionStatus('starting');
+    },2500);
+    try {
+      const verified = await api('/auth/me','GET',undefined,
+        AbortSignal.any([controller.signal,AbortSignal.timeout(65000)]));
+      if (!controller.signal.aborted) {
+        setUser(verified);
+        setSessionStatus('ready');
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err.status===401) {
+        setUser(null);
+        setSessionStatus('ready');
+      } else {
+        setSessionStatus('unavailable');
+      }
+    } finally {
+      clearTimeout(slow);
+      if (check.current===controller) check.current=null;
+    }
   },[]);
+
+  const previewOnly = mode==='landing-preview';
+  useEffect(()=>{
+    if (previewOnly) return;
+    verifySession();
+    return ()=>check.current?.abort();
+    // Keep one session check across navigation within the public portal.
+  },[verifySession,previewOnly]);
+
+  const sessionNotice = sessionStatus==='starting' || sessionStatus==='unavailable' ?
+    <div className="session-notice">
+      <p role="status">{sessionStatus==='starting'
+        ? 'PulseRoute’s free backend may be waking up. You can keep browsing while it connects.'
+        : 'PulseRoute couldn’t connect. The free backend may still be starting.'}</p>
+      {sessionStatus==='unavailable' && <button className="secondary" type="button" disabled={busy} onClick={verifySession}>Retry connection</button>}
+    </div> : null;
 
   useEffect(()=>{
     if (user?.role==='public' && !['report','track','public-account','my-reports','landing-preview'].includes(mode)) {
@@ -52,21 +94,29 @@ export function Session({Dashboard, Portal}) {
   async function signIn(event) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (busy) return;
+    check.current?.abort();
+    setSessionStatus('ready');
     setBusy(true);
     setError('');
     setNotice('');
+    const slow = setTimeout(()=>setSessionStatus('starting'),2500);
+    const signal = AbortSignal.timeout(65000);
     try {
       if (registration) {
-        const result = await api(mode==='public-register'?'/public/register':'/auth/register','POST',fields);
+        const result = await api(mode==='public-register'?'/public/register':'/auth/register','POST',fields,signal);
         setNotice(result.message);
         window.history.replaceState(null,'','/?view=login');
         setMode('signin');
       } else {
-        setUser(await api('/auth/login','POST',fields));
+        setUser(await api('/auth/login','POST',fields,signal));
       }
     }
-    catch (err) {setError(err.message);}
-    finally {setBusy(false);}
+    catch (err) {
+      if (err.name==='TimeoutError' || err instanceof TypeError || err.status>=500) setSessionStatus('unavailable');
+      else setError(err.message);
+    }
+    finally {clearTimeout(slow);setSessionStatus(status=>status==='starting'?'ready':status);setBusy(false);}
   }
 
   useEffect(()=>{
@@ -74,8 +124,8 @@ export function Session({Dashboard, Portal}) {
     window.addEventListener('popstate',sync);
     return ()=>window.removeEventListener('popstate',sync);
   },[]);
-  if (mode==='landing-preview' || (mode==='home' && user===null)) return <LandingPreview/>;
-  if (user !== undefined && (['report','track','public-account','my-reports'].includes(mode) || user?.role==='public')) return <Portal view={mode==='signin'?'report':mode} onNavigate={next=>{window.history.pushState(null,'','/?view='+next);setMode(next);window.scrollTo(0,0);}}
+  if (mode==='landing-preview' || (mode==='home' && !user)) return <LandingPreview sessionNotice={sessionNotice}/>;
+  if (['report','track','public-account','my-reports'].includes(mode) || user?.role==='public') return <Portal view={mode==='signin'?'report':mode} onNavigate={next=>{window.history.pushState(null,'','/?view='+next);setMode(next);window.scrollTo(0,0);}}
     user={user?.role==='public' ? user : null} staffSignedIn={Boolean(user && user.role!=='public')}
     onSignOut={async()=>{
       try {
@@ -85,7 +135,7 @@ export function Session({Dashboard, Portal}) {
         setError('');
         setUser(null);
       } catch (err) {setError(err.message);}
-    }} sessionError={error}/>;
+    }} sessionError={error} sessionNotice={sessionNotice}/>;
   if (user) return <Dashboard user={user} onSignedOut={message=>{
     window.history.replaceState(null,'','/?view=login');
     setMode('signin');setNotice(message ?? '');setError('');setUser(null);
@@ -98,8 +148,8 @@ export function Session({Dashboard, Portal}) {
 
     </section>
     <section className="login-content">
-      {user === undefined ? <p role="status">Checking your session…</p> :
-        <div className="login-entry">
+      <div className="login-entry">
+          {sessionNotice}
           {mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
             <h2 id="account-options-title">Create Account</h2>
             <p>Choose how you want to use PulseRoute.</p>
@@ -136,7 +186,7 @@ export function Session({Dashboard, Portal}) {
             <a className="secondary" href="/?view=report"><Siren size={16}/>Report Emergency</a>
             <p className="login-emergency-note">Academic simulation only. For a real emergency in India, call <a href="tel:112">112</a>.</p>
           </section>
-        </div>}
+        </div>
     </section>
   </main>;
 }
