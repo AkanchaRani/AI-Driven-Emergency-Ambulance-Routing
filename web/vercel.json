@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://pulseroute-mca-demo-api.onrender.com/api/:path*"
+      "destination": "https://pulseroute-api.onrender.com/api/:path*"
     }
   ]
 }
