@@ -17,6 +17,7 @@ import {GeographicCredit, HospitalDetails, HospitalDirectory} from './HospitalDi
 import {PublicPortal, reportCategory} from './PublicPortal';
 import {PublicQueue} from './PublicQueue';
 import './style.css';
+import './WorkspaceTheme.css';
 
 const initial = {description:'',severity_override:null,point:null,temporary_fleet:false,pin_node:null,patient_name:'',patient_contact:'',notes:'',location:'', category:'Medical emergency', traffic:'Clear', alert:null,
   breathing_issue:null, bleeding:null, mobility:null, observations_reviewed:false};
@@ -724,7 +725,7 @@ function App({user,onSignedOut}) {
   if (canManage) nav.push(['Analytics and reports',ChartNoAxesColumn],['User Management',UserRound]);
   nav.push(['Notifications',Bell],['Help Center',LifeBuoy],['Profile and settings',UserRound]);
   const unread = events?.filter(event=>!event.read).length ?? 0;
-  return <div className="shell">
+  return <div className="shell role-workspace" data-workspace={isCrew?"crew":canDispatch?"operator":canManage?"admin":"supervisor"}>
     <aside className="sidebar">
       <Brand/>
       <nav aria-label="Workspace">{nav.map(([name,Icon])=>
@@ -751,7 +752,7 @@ function App({user,onSignedOut}) {
       <Assistant open={assistantOpen} setOpen={setAssistantOpen} dock={tab==='Help Center'} canDispatch={canDispatch} mission={mission}
         onHelp={()=>{setAssistantOpen(false);setTab('Help Center');}} onError={handleError}/>
       <div className="content">
-        <div className="page-head"><div><h1>{tab}</h1><p>{tab===overview?(isCrew?'View routes and hospital handoffs for '+user.unit_id+'.':canDispatch?'Manage incidents, ambulances and hospital handoffs.':'Monitor dispatch activity, resource capacity and model performance.'):'AI-Driven Emergency Ambulance Routing'}</p></div>
+        <div className="page-head"><div><h1>{tab}</h1><p>{tab===overview?(isCrew?'Review your assignment, follow the route and confirm each simulated journey stage.':canDispatch?'Review incoming reports and allocate simulated ambulances and destinations.':'Monitor the simulation and manage fleet, staff and operational records.'):'AI-Driven Emergency Ambulance Routing'}</p></div>
           <div className="page-actions">
             <span className="sync-label">{sync}</span>
             <button className="secondary" onClick={()=>run(async()=>{await refresh();setRefreshIndex(index=>index+1);})} disabled={working}><RefreshCw size={15}/>Refresh</button>
@@ -761,6 +762,11 @@ function App({user,onSignedOut}) {
         {notice && <div role="status" className="success">{notice}</div>}
         {error && <div role="alert" className="error">{error}<button aria-label="Dismiss error" onClick={()=>setError('')}><X size={17}/></button></div>}
         {tab===overview && <>
+          {canManage && <nav className="management-shortcuts" aria-label="Administration shortcuts">
+            <button className="secondary" onClick={()=>setTab('Ambulance fleet')}><Ambulance size={17}/>Manage fleet</button>
+            <button className="secondary" onClick={()=>setTab('User Management')}><UserRound size={17}/>Manage staff</button>
+            <button className="secondary" onClick={()=>setTab('Analytics and reports')}><ChartNoAxesColumn size={17}/>Open analytics</button>
+          </nav>}
           {canDispatch && <section className={'card incoming-alert'+(unreadReports.length?' incoming-new':'')} aria-label="Incoming public reports">
             <div className="incoming-heading"><div><h2><Siren size={20}/> Incoming simulated emergency reports</h2><p>{pendingReports.length} pending review across all locations · {unreadReports.length} unread</p></div>
               <span className="detail" role="status">{!reportSound?"Sound muted":audioReady?"Sound on":"Sound available after first interaction"}</span></div>
@@ -823,7 +829,7 @@ function App({user,onSignedOut}) {
                   {plan.predicted_severity && <details><summary>Historical pattern context</summary><PatternSummary plan={plan}/></details>}
                 </section>}
 
-          <div className={'board'+(canDispatch?' operator-workflow':'')}>
+          <div className={'board'+(canDispatch?' operator-workflow':'')+(isCrew?' crew-workflow':'')}>
             <section className="card map-card">
               <div className="card-head"><div><h2>Operations map</h2><p>Units, hospitals and simulated routes</p></div><span className="tag"><i/>{mission?.leg.source ?? unit?.leg.source ?? 'Simulation'}</span></div>
               {!canDispatch && mapData && !mission && <PlaceSearch selected={place} onSelect={selectPlace}

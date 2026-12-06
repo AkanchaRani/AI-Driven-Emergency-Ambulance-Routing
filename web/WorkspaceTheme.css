@@ -1,0 +1,73 @@
+/* Shared workspace identity with role-specific priorities. */
+.role-workspace{--workspace-accent:#087568;background:#f0f6f5;color:#14283b}
+.role-workspace[data-workspace="operator"]{--workspace-accent:#087568}
+.role-workspace[data-workspace="crew"]{--workspace-accent:#087982}
+.role-workspace[data-workspace="admin"]{--workspace-accent:#305c81}
+.role-workspace .sidebar{background:linear-gradient(168deg,#142d43,#0b1728 64%);color:#c8dce2;border-color:#2b4658}
+.role-workspace .sidebar .brand strong{color:#f4fcfc}
+.role-workspace .sidebar .brand small{color:#a9c8d2}
+.role-workspace .sidebar .brand-icon{color:#a1eddb;background:#194943}
+.role-workspace .sidebar nav button{white-space:normal}
+.role-workspace .sidebar nav button svg{flex:none}
+.role-workspace .sidebar nav button:hover,.role-workspace .sidebar nav button.active{background:#1d3e4a;color:#a5efda}
+.role-workspace .sidebar nav button.active{box-shadow:inset 3px 0 #76dac5}
+.role-workspace .environment,.role-workspace .environment small{color:#b8ced5;border-color:#304d5c}
+.role-workspace .topbar{background:#fbfefd;border-color:#cfe2de}
+.role-workspace .page-head{padding:clamp(14px,2vw,23px);border:1px solid #c9dfda;border-radius:14px;background:linear-gradient(112deg,#dceee8,#f8fcfb 78%)}
+.role-workspace .page-head h1{font-size:clamp(23px,3vw,36px);letter-spacing:-.045em;color:#122a3c}
+.role-workspace .page-head p{color:#385862}
+.role-workspace .card{border-color:#ccdfdb;box-shadow:0 5px 17px #1b464710;border-radius:14px}
+.role-workspace .card-head{border-color:#dce9e6}
+.role-workspace .card-head h2{color:#153445}
+.role-workspace .stat{border-top:3px solid var(--workspace-accent)}
+.role-workspace .secondary:hover{border-color:#91c3b9;background:#eaf5f1}
+.role-workspace .management-shortcuts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.role-workspace .management-shortcuts button{color:#244e68;border-color:#b9d2db}
+.role-workspace .incoming-alert{border-left:4px solid #c16845}
+.role-workspace .incoming-alert.incoming-new{background:#fff5ee}
+.role-workspace .crew-workflow>.side-panel{border-top:4px solid var(--workspace-accent)}
+.role-workspace .crew-workflow>.side-panel .primary{min-height:44px;white-space:normal}
+.role-workspace .assistant-header,.portal-premium .assistant-header{background:#10283b;color:#eef9fa}
+.role-workspace .assistant-header .assistant-mode,.portal-premium .assistant-header .assistant-mode{color:#a4e7d8}
+.role-workspace .assistant-header .icon-button,.portal-premium .assistant-header .icon-button{background:#edf7f5;color:#173b49}
+.portal-premium .portal-single.card,.portal-premium .portal-single .card{border-color:#c9dcd8;box-shadow:0 8px 24px #102e301c}
+@media(max-width:760px){.role-workspace .crew-workflow{grid-template-columns:1fr}.role-workspace .crew-workflow>.side-panel{grid-row:1}}
+@media(max-width:620px){.role-workspace .page-head{align-items:flex-start}.role-workspace .topbar{gap:8px}.role-workspace .sidebar .mobile-nav{background:#eaf7f4}}
+
+
+/* Soft ambient lighting behind workspace panels. */
+.role-workspace > main, .public-shell.portal-premium {
+  background-image:
+    radial-gradient(ellipse 540px 330px at 96% 19%, var(--workspace-glow, #73cdb449), transparent 78%),
+    radial-gradient(ellipse 670px 460px at 8% 68%, #6695c031, transparent 80%);
+}
+.role-workspace[data-workspace="crew"] { --workspace-glow: #63c4d158; }
+.role-workspace[data-workspace="admin"] { --workspace-glow: #859ac653; }
+.role-workspace[data-workspace="operator"] { --workspace-glow: #70cbb555; }
+.public-shell.portal-premium {
+  background-image:radial-gradient(ellipse 640px 440px at 98% 61%, #83cfbc39, transparent 80%);
+}
+
+/* Role imagery stays in the heading layer so working panels remain sharp. */
+.role-workspace .page-head {
+  position:relative; isolation:isolate; background:#10263b; border-color:#385665;
+}
+.role-workspace .page-head::before {
+  content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit;
+  background:
+    linear-gradient(90deg,#10263b 12%,#10263be8 42%,#10263b4d 100%),
+    var(--workspace-photo,url('./workspace-atmosphere.webp')) var(--workspace-position,center top)/var(--workspace-size,100% 200%) no-repeat;
+  pointer-events:none;
+}
+.role-workspace[data-workspace="admin"] { --workspace-position:center bottom; }
+.role-workspace[data-workspace="crew"] {
+  --workspace-photo:url('./auth-ambulance-night.webp');
+  --workspace-position:center 77%;
+  --workspace-size:cover;
+}
+.role-workspace .page-head h1 {color:#effbfb}
+.role-workspace .page-head :is(p,.sync-label) {color:#ccdfeb}
+.portal-premium:has(.portal-single):not(:has(.portal-tracking)) .public-hero {
+  --photo:url('./landing-ambulance.webp');
+  --position:center 54%;
+}
