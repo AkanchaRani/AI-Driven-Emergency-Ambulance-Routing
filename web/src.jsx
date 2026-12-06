@@ -16,6 +16,7 @@ import {MissionRecords, PatternSummary, SeverityFields} from './IncidentRecords'
 import {GeographicCredit, HospitalDetails, HospitalDirectory} from './HospitalDirectory';
 import {PublicPortal, reportCategory} from './PublicPortal';
 import {PublicQueue} from './PublicQueue';
+import {DestinationChange, DestinationHistory} from './DestinationChanges';
 import './style.css';
 import './WorkspaceTheme.css';
 
@@ -938,6 +939,8 @@ function App({user,onSignedOut}) {
                   <SeverityFields value={severityDraft} onChange={setSeverityDraft}/>
                   <button className="secondary" disabled={working || !severityDraft || severityDraft.level===mission.severity}>Save severity override</button>
                 </form>}
+                <DestinationChange key={mission.id} mission={mission} crew={isCrew} canDispatch={canDispatch}
+                  run={run} refresh={refresh} working={working}/>
                 {!isCrew && <MissionRecords mission={mission} onRoute={setArchivedRoute}/>}
                 {archivedRoute && <button className="link-button" type="button" onClick={()=>setArchivedRoute(null)}>Hide recorded route</button>}
                 <h3>Activity log</h3>
@@ -1091,6 +1094,7 @@ function App({user,onSignedOut}) {
         {isCrew && tab==='Incident history' && mission && !isActive(mission) && <section className="card panel-body">
           <h2>Dispatch record</h2><p>{mission.id} · {mission.location} · {mission.status}</p>
           <p>{mission.unit.id} · {mission.hospital.name}</p>
+          <DestinationHistory mission={mission}/>
         </section>}
         {tab==='Model evaluation' && data && <><div className="stats evaluation">
           <Stat icon={Activity} label="Severity accuracy" value={(100*data.metrics.severity_accuracy).toFixed(1)+'%'} color="teal"/>

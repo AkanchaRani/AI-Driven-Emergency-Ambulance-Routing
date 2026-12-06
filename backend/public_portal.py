@@ -304,9 +304,14 @@ def tracking_details(report, snapshot):
         details.update(remaining_km=leg.get("km"), eta_minutes=leg.get("eta"))
     elif stage in {"At pickup", "Pickup Confirmed", "At hospital", "Arrival Confirmed", "Completed"}:
         details.update(remaining_km=0, eta_minutes=0)
+    if stage in {"Accepted", "En route to scene", "At pickup", "Pickup Confirmed"} and any(
+        item["status"] == "Approved" for item in mission.get("destination_changes", [])
+    ):
+        transport = hospital.get("leg", {})
+        details["planned_hospital_leg"] = {"km": transport.get("km"), "eta_minutes": transport.get("eta")}
     # Only journey-related event timestamps, not patient edits or staff identities.
     actions = {"dispatch", "accept", "start", "advance", "reroute", "confirm_pickup",
-               "start_hospital", "confirm_arrival", "complete", "cancel"}
+               "start_hospital", "confirm_arrival", "complete", "cancel", "hospital_change_approved"}
     details["updated_at"] = next((event.get("time") for event in reversed(mission.get("events", []))
                                   if event.get("action") in actions), mission.get("created_at"))
     return details

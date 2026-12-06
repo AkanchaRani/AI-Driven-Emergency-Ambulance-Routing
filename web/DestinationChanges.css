@@ -1,0 +1,6 @@
+.destination-panel { border-left:3px solid #087568; }
+.destination-panel .page-actions { flex-wrap:wrap; justify-content:flex-start; }
+.destination-panel .page-actions button { min-height:44px; white-space:normal; }
+.destination-summary { overflow-wrap:anywhere; margin-block:8px 12px; }
+.destination-panel .field { margin-block:10px; }
+.destination-panel select { width:100%; min-width:0; }

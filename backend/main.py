@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import admin, auth, deployment, geocode, geography, helpdesk, history, operations, public_portal, resources, store
-from . import recovery, staff_identity
+from . import destination_change, recovery, staff_identity
 from .models import METRICS, SEVERITY_FIELDS, classify, predict_eta
 from .routing import (CITIES, DEFAULT_CITY, EDGES, NODES, SITES, TRAFFIC, advance_position,
                       distance, route, simulated_route)
@@ -93,6 +93,7 @@ app.include_router(staff_identity.router)
 app.add_api_route("/api/auth/register", staff_identity.register, methods=["POST"], status_code=201)
 app.include_router(admin.router)
 app.include_router(operations.router)
+app.include_router(destination_change.router)
 app.include_router(helpdesk.router)
 app.include_router(geocode.router)
 app.include_router(geography.router)
@@ -598,6 +599,7 @@ def update(mission_id: str, change: Update, user: Annotated[dict, Depends(auth.s
             mission["leg"], "Hospital" if mission["status"] == "En route to hospital" else "Pickup",
             mission["traffic"], user["username"], timestamp,
             mission.get("route_decision", "Route recalculated") if change.action == "reroute" else "Hospital leg started"))
+    destination_change.close_pending(mission, user["username"], timestamp)
     mission["events"].append({"message": message, "time": timestamp, "actor": user["username"], "action": change.action})
     if not store.write(revision, snapshot):
         raise HTTPException(409, "Dispatch state changed. Refresh and try again.")

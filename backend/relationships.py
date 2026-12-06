@@ -55,10 +55,10 @@ def sync(connection, p, previous, snapshot):
             report_id=excluded.report_id""",
             (key, actor, record.get("report_id"), record["status"], payload))
         unit, hospital = record.get("unit"), record.get("hospital")
-        if unit and hospital and not before.get("unit"):
+        if unit and hospital and hospital["id"] != (before.get("hospital") or {}).get("id"):
             connection.execute(f"INSERT INTO srs_ambulances VALUES ({p}) ON CONFLICT DO NOTHING", (unit["id"],))
             connection.execute(f"INSERT INTO srs_hospitals VALUES ({p}) ON CONFLICT DO NOTHING", (hospital["id"],))
-            connection.execute(f"INSERT INTO srs_assignments VALUES ({p},{p},{p}) ON CONFLICT DO NOTHING",
+            connection.execute(f"INSERT INTO srs_assignments VALUES ({p},{p},{p}) ON CONFLICT(request_id) DO UPDATE SET hospital_id=excluded.hospital_id",
                                (key, unit["id"], hospital["id"]))
         for table, field in (("srs_routes", "route_history"), ("srs_notifications", "events")):
             entries = record.get(field, [])
