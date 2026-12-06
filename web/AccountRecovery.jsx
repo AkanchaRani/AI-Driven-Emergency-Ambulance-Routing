@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, MailCheck, UserRound} from 'lucide-react';
 import {api} from './Auth';
 
@@ -31,7 +31,10 @@ export function StaffEmailNotice() {
   return testSender ? <TestSenderNotice/> : null;
 }
 
-export function RecoveryForm({mode='enroll'}) {
+export function RecoveryForm({mode='enroll',onBack}) {
+  const heading = useRef(null);
+  const inline = Boolean(onBack);
+  useEffect(()=>{if (inline) heading.current?.focus();},[inline]);
   const [enabled,setEnabled] = useState(null);
   const [testSender,setTestSender] = useState(false);
   const [verified,setVerified] = useState(false);
@@ -90,7 +93,7 @@ export function RecoveryForm({mode='enroll'}) {
   const Icon = mode==='forgot-username' ? UserRound : mode.startsWith('verify') ? MailCheck : KeyRound;
   return <section className={enroll?'patient-fields auth-enrollment':'login-form auth-recovery'} aria-label={title}>
     {!enroll && <span className="auth-mode-icon" aria-hidden="true"><Icon size={24}/></span>}
-    <h2>{title}</h2>
+    <h2 tabIndex={onBack ? -1 : undefined} ref={heading}>{title}</h2>
     {!enroll && <p>{help[mode]}</p>}
     {enroll && <p>{verified?'A verified recovery address is on file.':'No verified recovery address is on file.'}</p>}
     {enabled===null && <p role="status">Checking email recovery…</p>}
@@ -110,6 +113,8 @@ export function RecoveryForm({mode='enroll'}) {
     {notice && <p className="auth-feedback" role="status"><CheckCircle2 size={18}/><span>{notice}</span></p>}
     {error && <p className="error" role="alert">{error}</p>}
     {!enroll && !redeem && <p className="auth-owner-help">No verified recovery email? Contact the project owner through your existing team contact. If you can still sign in, enroll a recovery address in account settings.</p>}
-    {!enroll && <a className="auth-back" href="/?view=login"><ArrowLeft size={16}/>Back to sign in</a>}
+    {!enroll && (onBack
+      ? <button type="button" className="auth-back auth-link-button" onClick={onBack}><ArrowLeft size={16}/>Back to sign in</button>
+      : <a className="auth-back" href="/?view=login"><ArrowLeft size={16}/>Back to sign in</a>)}
   </section>;
 }

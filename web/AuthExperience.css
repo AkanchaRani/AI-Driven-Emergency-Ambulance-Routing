@@ -67,3 +67,5 @@ body:has(.auth-experience) { background:#080f1b; }
 @media(prefers-reduced-motion:reduce) { .auth-experience .login-form, .auth-experience .login-form .primary { animation:none; transition:none; } }
 .auth-experience .login-form .field, .auth-experience .login-report .login-emergency-note { color:#d2e2e8; }
 .auth-experience .account-option:hover { background:#194440; border-color:#79e2c9; }
+.auth-experience .auth-link-button{border:0;background:none;padding:0;color:#a3ebda;font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:start}
+.auth-experience .auth-recovery h2[tabindex="-1"]:focus{outline:none}

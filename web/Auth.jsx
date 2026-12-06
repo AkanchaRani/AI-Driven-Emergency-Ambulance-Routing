@@ -39,6 +39,8 @@ export function Session({Dashboard, Portal}) {
   const [user,setUser] = useState(undefined);
   const [error,setError] = useState('');
   const [mode,setMode] = useState(currentView);
+  const [inlineRecovery,setInlineRecovery] = useState(null);
+  const recoveryTrigger = useRef(null);
   const registration = mode==='staff-register' || mode==='public-register';
   const [notice,setNotice] = useState('');
   const [busy,setBusy] = useState(false);
@@ -127,7 +129,7 @@ export function Session({Dashboard, Portal}) {
   }
 
   useEffect(()=>{
-    const sync=()=>setMode(currentView());
+    const sync=()=>{setInlineRecovery(null);setMode(currentView());};
     window.addEventListener('popstate',sync);
     return ()=>window.removeEventListener('popstate',sync);
   },[]);
@@ -147,6 +149,15 @@ export function Session({Dashboard, Portal}) {
     window.history.replaceState(null,'','/?view=login');
     setMode('signin');setNotice(message ?? '');setError('');setUser(null);
   }}/>;
+  function openRecovery(event, view) {
+    recoveryTrigger.current = event.currentTarget.dataset.recovery;
+    setInlineRecovery(view);
+  }
+  function closeRecovery() {
+    setInlineRecovery(null);
+    requestAnimationFrame(()=>document.querySelector('[data-recovery="'+recoveryTrigger.current+'"]')?.focus());
+  }
+
   return <main className="login-screen auth-experience">
     <section className="login-intro">
       <div className="auth-story"><h1>From first report<br/>to <em>hospital arrival.</em></h1>
@@ -158,7 +169,7 @@ export function Session({Dashboard, Portal}) {
       <div className="login-entry">
           <a href="/" className="auth-brand" aria-label="PulseRoute home"><Brand/></a>
           {sessionNotice}
-          {recoveryView ? <RecoveryForm key={mode} mode={mode}/> : mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
+          {inlineRecovery ? <RecoveryForm key={inlineRecovery} mode={inlineRecovery} onBack={closeRecovery}/> : recoveryView ? <RecoveryForm key={mode} mode={mode}/> : mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
             <h2 id="account-options-title">Create Account</h2>
             <p>Choose how you want to use PulseRoute.</p>
             <div className="account-options">
@@ -190,8 +201,8 @@ export function Session({Dashboard, Portal}) {
                 <a href="/?view=login">Back to sign in</a>
               </> : <>
                 <a href="/?view=create-account">Create Account</a>
-                <a href="/?view=forgot-password">Forgot Password</a>
-                <a href="/?view=forgot-username">Forgot Username</a>
+                <button type="button" className="auth-link-button" data-recovery="forgot-password" onClick={event=>openRecovery(event,'forgot-password')}>Forgot Password</button>
+                <button type="button" className="auth-link-button" data-recovery="forgot-username" onClick={event=>openRecovery(event,'forgot-username')}>Forgot Username</button>
               </>}
             </div>
           </form>}

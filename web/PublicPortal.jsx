@@ -6,6 +6,7 @@ import {api, Brand} from './Auth';
 import {Assistant} from './Help';
 import {PublicPlaceLookup, PublicReportMap} from './PublicReportMap';
 import {PublicTrackingMap} from './PublicTrackingMap';
+import './PublicPortalTheme.css';
 
 const india = {center:[22.8,79],zoom:5,nodes:{},edges:[],sites:{}};
 const accuracyNote = accuracy=>Number.isFinite(accuracy) && accuracy>0 ? " Accuracy ±"+Math.ceil(accuracy)+" m." : "";
@@ -345,7 +346,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
   useEffect(()=>{if(view!=='report'){closeCamera();stopSpeech();stopLiveLocation();clearCapture();}},[view]);
   const progress = ['Pending Review','Assignment pending acceptance','Assignment accepted; awaiting journey start','Ambulance dispatched','Pickup location reached; awaiting confirmation','Pickup Confirmed','Transport underway','Hospital reached; awaiting confirmation','Arrival Confirmed','Completed'];
   const step=tracked?.status==='Verified'?0:progress.indexOf(tracked?.status);
-  return <main className="public-shell public-report-refined">
+  return <main className={'public-shell public-report-refined' + (['report','track'].includes(view) ? ' portal-premium' : '')}>
     <header className="public-top">
       <Brand/>
       <nav aria-label="Public portal" className="portal-text-nav">{[["report","Report Emergency"],["track","Track Report"]].map(([key,label])=><button type="button" key={key} className="portal-nav-link" aria-current={view===key?"page":undefined} onClick={()=>go(key)}>{label}</button>)}

@@ -1,0 +1,30 @@
+/* Visual theme for public reporting and tracking. */
+body:has(.public-shell.portal-premium){background:linear-gradient(180deg,#091524 0,#101f30 226px,#eaf3f1 418px,#f5f9f8 100%);background-attachment:fixed}
+.public-shell.portal-premium .public-top{background:#0b1728;color:#ebf8f5;border-bottom:1px solid #35505b;padding-inline:clamp(12px,2.7vw,30px);box-shadow:0 7px 24px #08172425}
+.public-shell.portal-premium .public-top .brand strong{color:#f1faf8}
+.public-shell.portal-premium .public-top .brand small{color:#a9c7cc}
+.public-shell.portal-premium .public-top .brand-icon{background:#12463f;color:#a4efdc}
+.public-shell.portal-premium .public-top :is(.portal-nav-link,.portal-profile summary){color:#e0eeef}
+.public-shell.portal-premium .public-top .portal-nav-link[aria-current=page]{color:#a5efda;border-color:#79e2c9}
+.public-shell.portal-premium .public-alert{background:#fff2ef;border-color:#edc8bf;color:#752d27;margin-block:12px}
+.public-shell.portal-premium .public-alert a{color:#842e25}
+.public-shell.portal-premium.public-report-refined .public-hero {
+ --photo:url('./auth-ambulance-night.webp'); --position:50% 77%;
+ background:linear-gradient(90deg,#081a2efa 7%,#081a2ee8 38%,#0a213a44 74%,#0a213a25),var(--photo) var(--position)/cover no-repeat,#0b1a2b;
+ border:1px solid #395965;border-radius:18px;padding:clamp(19px,2.75vw,40px);
+ box-shadow:0 14px 28px #1227322e;
+}
+.public-shell.portal-premium:has(.portal-tracking) .public-hero{--photo:url('./landing-ambulance.webp');--position:50% 51%}
+.public-shell.portal-premium.public-report-refined .public-hero h1{color:#f3fbfa;font-size:clamp(26px,3.25vw,47px);line-height:1.05;letter-spacing:-.045em;margin-bottom:8px}
+.public-shell.portal-premium.public-report-refined .public-hero p{color:#dcf1ed;line-height:1.5}
+.public-shell.portal-premium :is(.portal-report-grid,.portal-tracking) .card,.public-shell.portal-premium .portal-tracking{background:#fff;border-color:#c9dcd8;box-shadow:0 8px 24px #102e301c}
+.public-shell.portal-premium :is(.portal-report-grid,.portal-tracking) .card-head{background:linear-gradient(180deg,#eaf5f1,#f9fcfb);border-color:#dce9e6;border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.public-shell.portal-premium .portal-tracking button[type=submit],.public-shell.portal-premium .portal-report-grid button[type=submit]{background:#087568;color:#fff;border-color:#087568}
+.public-shell.portal-premium .portal-tracking button[type=submit]:hover,.public-shell.portal-premium .portal-report-grid button[type=submit]:hover{background:#075e55}
+@media(max-width:620px){
+ .public-shell.portal-premium.public-report-refined .public-hero{background-image:linear-gradient(90deg,#07192efb 4%,#0b2138a8 100%),var(--photo)}
+ .public-shell.portal-premium .public-top{border-radius:0 0 12px 12px}
+}
+body:has(.public-shell.portal-premium){min-height:100svh}
+.public-shell.portal-premium .portal-tracking>form>button.secondary{background:#087568;color:#fff;border-color:#087568}
+.public-shell.portal-premium .portal-tracking>form>button.secondary:hover{background:#075e55}
