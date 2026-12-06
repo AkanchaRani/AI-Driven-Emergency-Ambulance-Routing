@@ -366,7 +366,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
     </section>
     {view==="report" && !request && <div className="public-grid portal-report-grid">
       <section className="card">
-        <div className="card-head"><div><h2>Report an emergency</h2><p>Working prototype · academic simulation.</p></div></div>
+        <div className="card-head"><div><h2>Report an emergency</h2><p>Submit a simulated incident for operator review.</p></div></div>
         <form className="panel-body" onSubmit={submit}>
           {error && <p className="error" role="alert">{error}</p>}
           <label className="field">Map shortcuts<select value={city} disabled={!cities || locating || busy}

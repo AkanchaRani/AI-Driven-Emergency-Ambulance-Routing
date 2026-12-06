@@ -5,7 +5,10 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -96,6 +99,15 @@ app.include_router(geography.router)
 app.include_router(public_portal.router)
 
 app.middleware("http")(deployment.guard)
+
+
+@app.exception_handler(RequestValidationError)
+async def validate_request(request: Request, error: RequestValidationError):
+    if request.url.path.startswith(("/api/auth/", "/api/recovery/", "/api/staff-identity/", "/api/public/register")):
+        return JSONResponse({"detail": "Check the form fields and try again."},
+                            status_code=422, headers={"Cache-Control": "no-store"})
+    return await request_validation_exception_handler(request, error)
+
 
 
 @app.get("/api/ready", include_in_schema=False)

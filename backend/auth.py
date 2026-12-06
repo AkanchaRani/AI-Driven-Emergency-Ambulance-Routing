@@ -47,11 +47,17 @@ def password_hash(password, salt):
                   maxmem=64 * 1024 * 1024).hex()
 
 
-def validated_username(username, password):
+def normalized_username(username):
     username = username.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username) or not 12 <= len(password) <= 256:
-        raise ValueError("Use a valid username and a password of 12–256 characters.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username):
+        raise ValueError("Use a valid username.")
     return username
+
+
+def validated_username(username, password):
+    if not 12 <= len(password) <= 256:
+        raise ValueError("Use a password of 12–256 characters.")
+    return normalized_username(username)
 
 
 def insert_account(conn, p, username, password, role, unit_id):
@@ -132,7 +138,13 @@ def login(credentials: Credentials, response: Response,
     if role == "rejected":
         raise HTTPException(403, "Your registration was rejected. Contact your administrator.")
     if role == "pending":
-        raise HTTPException(403, "An administrator must approve your registration.")
+        with store.connection() as (conn, p):
+            enrollment = conn.execute(
+                f"SELECT verified FROM staff_verifications WHERE username={p}", (username,)).fetchone()
+        message = ("Your email is verified. Your access request is awaiting administrator approval."
+                   if not enrollment or enrollment[0] else
+                   "Verify your official email before an administrator can review your request.")
+        raise HTTPException(403, message)
     token = token_urlsafe(32)
     now = int(time())
     with store.connection() as (conn, p):

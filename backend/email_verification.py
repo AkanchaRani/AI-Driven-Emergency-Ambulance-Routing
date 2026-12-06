@@ -15,6 +15,9 @@ log = logging.getLogger(__name__)
 
 def initialize():
     with store.connection() as (conn, _):
+        conn.execute("""CREATE TABLE IF NOT EXISTS public_signup_challenges (
+            digest TEXT PRIMARY KEY, username TEXT NOT NULL, email TEXT NOT NULL,
+            expires BIGINT NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS recovery_emails (
             username TEXT PRIMARY KEY REFERENCES accounts(username),
             email TEXT UNIQUE NOT NULL, verified_at BIGINT NOT NULL)""")
@@ -28,6 +31,10 @@ def initialize():
             PRIMARY KEY (bucket, slot))""")
 
 
+def provider():
+    return os.getenv("EMAIL_PROVIDER", "resend").strip().lower()
+
+
 def configured():
     origin = os.getenv("PULSEROUTE_PUBLIC_ORIGIN", "")
     try:
@@ -38,13 +45,16 @@ def configured():
                           and url.hostname in {"localhost", "127.0.0.1"})))
     except ValueError:
         return False
-    return bool(valid and os.getenv("RESEND_API_KEY", "").strip()
+    if provider() == "brevo":
+        return bool(valid and os.getenv("BREVO_API_KEY", "").strip()
+                    and os.getenv("BREVO_SENDER_EMAIL", "").strip())
+    return bool(valid and provider() == "resend" and os.getenv("RESEND_API_KEY", "").strip()
                 and os.getenv("RECOVERY_FROM_EMAIL", "").strip())
 
 
 def test_sender():
     address = parseaddr(os.getenv("RECOVERY_FROM_EMAIL", ""))[1]
-    return address.rpartition("@")[2].lower() == "resend.dev"
+    return provider() == "resend" and address.rpartition("@")[2].lower() == "resend.dev"
 
 
 def allow(scope, key, maximum):
@@ -73,16 +83,32 @@ def issue(conn, p, purpose, username, email, credential):
 
 def send(email, subject, message):
     try:
-        response = httpx.post("https://api.resend.com/emails",
-                              headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"]},
-                              json={"from": os.environ["RECOVERY_FROM_EMAIL"], "to": [email],
-                                    "subject": subject, "text": message},
-                              timeout=httpx.Timeout(8, connect=3))
+        transport = provider()
+        if transport == "brevo":
+            url = "https://api.brevo.com/v3/smtp/email"
+            headers = {"api-key": os.environ["BREVO_API_KEY"]}
+            payload = {"sender": {"name": "PulseRoute", "email": os.environ["BREVO_SENDER_EMAIL"]},
+                       "to": [{"email": email}], "subject": subject, "textContent": message}
+        elif transport == "resend":
+            url = "https://api.resend.com/emails"
+            headers = {"Authorization": "Bearer " + os.environ["RESEND_API_KEY"]}
+            payload = {"from": os.environ["RECOVERY_FROM_EMAIL"], "to": [email],
+                       "subject": subject, "text": message}
+        else:
+            return False
+        response = httpx.post(url, headers=headers, json=payload, timeout=httpx.Timeout(8, connect=3))
         response.raise_for_status()
         return True
-    except (httpx.HTTPError, KeyError):
-        log.warning("Account email delivery failed.")
-        return False
+    except httpx.HTTPStatusError as error:
+        log.warning("Recovery email refused by provider (HTTP %d, provider=%s, test sender=%s).",
+                    error.response.status_code, transport, test_sender())
+    except httpx.TimeoutException:
+        log.warning("Recovery email provider timed out.")
+    except httpx.HTTPError:
+        log.warning("Recovery email provider connection failed.")
+    except KeyError:
+        log.warning("Recovery email configuration is incomplete.")
+    return False
 
 
 def send_link(email, subject, purpose, token):

@@ -6,7 +6,7 @@ import base64, binascii, io
 from PIL import Image, ImageOps, UnidentifiedImageError
 from hashlib import sha256
 from hmac import compare_digest, new as hmac_new
-from secrets import token_hex
+from secrets import token_hex, token_urlsafe
 from time import time
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -14,7 +14,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import auth, geocode, geography, store
+from psycopg import IntegrityError as PostgresIntegrityError
+
+from . import auth, geocode, geography, recovery, store
+from . import email_verification as mail
 from .routing import CITIES, distance
 from .settings import street_tile_config
 
@@ -351,14 +354,57 @@ def map_reverse(payload: CityPoint, request: Request, response: Response):
     return geography.reverse_india(point)
 
 
+class Signup(recovery.EmailInput):
+    username: str = Field(min_length=1, max_length=64)
+
+
 @router.post("/register", status_code=201)
-def register(credentials: auth.Credentials, request: Request):
+def register(payload: Signup, request: Request, response: Response):
+    recovery.available("Registration email is temporarily unavailable. Please try again later.")
     limit(request, "registration", 8)
     try:
-        auth.create_account(credentials.username, credentials.password, "public")
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    return {"message": "Public account created. Sign in to track reports submitted with this account."}
+        username = auth.normalized_username(payload.username)
+    except ValueError:
+        raise HTTPException(400, "Use a valid username.") from None
+    response.headers["Cache-Control"] = "no-store"
+    result = {"message": "If registration is available for those details, check your email for the verification link."}
+    if not mail.allow("signup-email", payload.email, 3):
+        return result
+    token = token_urlsafe(32)
+    now = int(time())
+    with store.connection() as (conn, p):
+        if conn.execute(f"SELECT 1 FROM accounts WHERE username={p}", (username,)).fetchone() or conn.execute(
+            f"SELECT 1 FROM recovery_emails WHERE email={p}", (payload.email,)
+        ).fetchone():
+            return result
+        conn.execute(f"DELETE FROM public_signup_challenges WHERE expires<={p}", (now,))
+        conn.execute(f"INSERT INTO public_signup_challenges VALUES ({p},{p},{p},{p})",
+                     (auth.session_hash(token), username, payload.email, now + 900))
+    mail.send_link(payload.email, "Verify your PulseRoute public account", "verify-registration", token)
+    return result
+
+
+@router.post("/register/verify")
+def verify_registration(payload: recovery.Reset, request: Request, response: Response):
+    recovery.throttle(request, "signup-verify", maximum=15)
+    if payload.password != payload.confirmation:
+        raise HTTPException(400, "Passwords must match.")
+    invalid = HTTPException(400, "This link is invalid, expired, or cannot be used.")
+    now = int(time())
+    try:
+        with store.connection() as (conn, p):
+            row = conn.execute(
+                f"DELETE FROM public_signup_challenges WHERE digest={p} AND expires>{p} RETURNING username,email",
+                (auth.session_hash(payload.token), now)).fetchone()
+            if not row:
+                raise invalid
+            username, email = row
+            auth.insert_account(conn, p, username, payload.password, "public", None)
+            conn.execute(f"INSERT INTO recovery_emails VALUES ({p},{p},{p})", (username, email, now))
+    except (ValueError, store.sqlite3.IntegrityError, PostgresIntegrityError):
+        raise invalid from None
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "Email verified and public account created. You can now sign in."}
 
 
 @router.post("/reports", status_code=201)

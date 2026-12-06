@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import patch
 
@@ -166,10 +167,21 @@ class PublicPortalTest(unittest.TestCase):
     def test_account_isolation_validation_and_duplicate_retry(self):
         with TestClient(app, client=("192.0.2.10", 50000)) as first, TestClient(app) as second:
             for client, name in ((first, "public-one"), (second, "public-two")):
+                signup = {"username": name, "email": name + "@example.test"}
                 credentials = {"username": name, "password": PASSWORD}
                 self.assertEqual(client.post("/api/public/register", json={
-                    **credentials, "role": "administrator"}).status_code, 422)
-                self.assertEqual(client.post("/api/public/register", json=credentials).status_code, 201)
+                    **signup, "role": "administrator"}).status_code, 422)
+                with patch.dict(os.environ, {"EMAIL_PROVIDER": "brevo", "BREVO_API_KEY": "intercepted",
+                                             "BREVO_SENDER_EMAIL": "demo@example.test",
+                                             "PULSEROUTE_PUBLIC_ORIGIN": "http://localhost:5173"}), patch(
+                    "backend.email_verification.send_link", return_value=True
+                ) as send:
+                    self.assertEqual(client.post("/api/public/register", json=signup).status_code, 201)
+                self.assertEqual(client.post("/api/auth/login", json=credentials).status_code, 401)
+                token = send.call_args.args[3]
+                verify = {"token": token, "password": PASSWORD, "confirmation": PASSWORD}
+                self.assertEqual(client.post("/api/public/register/verify", json=verify).status_code, 200)
+                self.assertEqual(client.post("/api/public/register/verify", json=verify).status_code, 400)
                 self.assertEqual(login(client, name).json()["role"], "public")
                 for path in ("/api/state", "/api/public/queue", "/api/activity", "/api/notifications",
                              "/api/help/tickets", "/api/auth/accounts"):

@@ -25,7 +25,7 @@ export function Brand() {
     <div><strong>PulseRoute</strong><small>EMERGENCY DISPATCH</small></div></div>;
 }
 
-const recoveryViews = ['forgot-password','forgot-username','verify-email','reset-password','verify-staff'];
+const recoveryViews = ['forgot-password','forgot-username','verify-email','verify-registration','reset-password','verify-staff'];
 
 function currentView() {
   const view = new URLSearchParams(window.location.search).get('view');
@@ -122,7 +122,7 @@ export function Session({Dashboard, Portal}) {
       }
     }
     catch (err) {
-      if (err.name==='TimeoutError' || err instanceof TypeError || err.status>=500) setSessionStatus('unavailable');
+      if (err.name==='TimeoutError' || err instanceof TypeError || (!registration && err.status>=500)) setSessionStatus('unavailable');
       else setError(err.message);
     }
     finally {clearTimeout(slow);setSessionStatus(status=>status==='starting'?'ready':status);setBusy(false);}
@@ -180,7 +180,7 @@ export function Session({Dashboard, Portal}) {
               </a>
               <a className="account-option" href="/?view=staff-register">
                 <span className="icon teal"><ShieldCheck size={19}/></span>
-                <div><strong>Request Staff Access</strong><small>An administrator reviews your request and assigns access.</small></div>
+                <div><strong>Request Staff Access</strong><small>Verification and administrator approval are required.</small></div>
                 <ArrowRight size={16} aria-hidden="true"/>
               </a>
             </div>
@@ -188,13 +188,16 @@ export function Session({Dashboard, Portal}) {
           </section> : <form className="login-form" onSubmit={signIn} key={mode}>
             <span className="auth-mode-icon" aria-hidden="true"><ShieldCheck size={24}/></span>
             <h2>{mode==='public-register'?'Create public account':registration?'Request staff access':'Sign in'}</h2>
-            <p>{mode==='public-register'?'Track your simulated reports in one place.':registration?'Request access from your dispatch administrator.':'Use your PulseRoute account to open your workspace.'}</p>
+            <p>{mode==='public-register'?'Verify your email before choosing a password. Your verified email will also be used for account recovery.':registration?'Enter the details from your staff registry record. Verify your official email, then wait for administrator approval.':'Use your PulseRoute account to open your workspace.'}</p>
             {notice && <div className="success" role="status">{notice}</div>}
             {error && <div className="error" role="alert">{error}</div>}
-            {mode==='staff-register' && <><StaffEmailNotice/><StaffFields/></>}
+            {registration && <StaffEmailNotice/>}
+            {mode==='staff-register' && <StaffFields/>}
             <label className="field">Username<input name="username" autoComplete="username" required maxLength={64}/></label>
-            <PasswordField label="Password" name="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1}/>
-            <button className="primary wide" disabled={busy}>{busy?'Please wait…':mode==='public-register'?'Create public account':registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
+            {mode==='public-register'
+              ? <label className="field">Email address<input type="email" name="email" autoComplete="email" maxLength={254} required/></label>
+              : <PasswordField label="Password" name="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1}/>}
+            <button className="primary wide" disabled={busy}>{busy?'Please wait…':mode==='public-register'?'Send verification link':registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
             <div className="login-links">
               {registration ? <>
                 <a href="/?view=create-account">Account options</a>

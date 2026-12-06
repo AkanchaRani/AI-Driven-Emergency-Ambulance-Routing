@@ -106,7 +106,7 @@ class LegacyApplication(Identity):
 
 
 def apply(payload, request, existing=None):
-    recovery.available()
+    recovery.available("Staff verification email is temporarily unavailable. Please try again later.")
     recovery.throttle(request, "staff-apply")
     if not mail.allow("staff-address", payload.email, 6):
         raise HTTPException(429, "Too many requests. Try again later.")
@@ -144,7 +144,7 @@ def apply(payload, request, existing=None):
         raise HTTPException(400, str(error)) from None
     if not mail.send_link(payload.email, "Verify your PulseRoute academic staff application", "verify-staff", token):
         raise HTTPException(503, "Email delivery failed. Submit the same application to retry.")
-    return {"message": "Check your official mailbox. Administrator approval follows mailbox verification."}
+    return {"message": "Check your official inbox to verify your email. After verification, an administrator will review your request."}
 
 
 @router.post("/enroll")

@@ -42,9 +42,9 @@ class Reset(Challenge):
     confirmation: str = Field(min_length=12, max_length=256)
 
 
-def available():
+def available(message="Email recovery is unavailable. Contact the project owner."):
     if not mail.configured():
-        raise HTTPException(503, "Email recovery is unavailable. Contact the project owner.")
+        raise HTTPException(503, message)
 
 
 def throttle(request, scope, maximum=15):
@@ -83,7 +83,9 @@ def enroll(payload: Enrollment, request: Request, user: Annotated[dict, Depends(
             raise HTTPException(403, "Current password is incorrect or account is unavailable.")
         token = mail.issue(conn, p, "verify-email", name, payload.email, credential)
     if not mail.send_link(payload.email, "Verify your PulseRoute recovery email", "verify-email", token):
-        raise HTTPException(503, "Verification email could not be sent. Try again later.")
+        detail = ("Verification email could not be sent. Test delivery is limited to the Resend account owner's mailbox."
+                  if mail.test_sender() else "Verification email could not be sent. Try again later.")
+        raise HTTPException(503, detail)
     return {"message": "Verification email accepted by the provider. Check your inbox."}
 
 
@@ -115,7 +117,7 @@ def request_recovery(kind: Literal["username", "password"], payload: EmailInput,
     if mail.allow("recovery-address", payload.email, 3):
         tasks.add_task(deliver, kind, payload.email)
     response.headers["Cache-Control"] = "no-store"
-    return {"message": "If this address is eligible, an email will be attempted. Check your inbox or contact the project owner."}
+    return {"message": "If this is an eligible, verified recovery address, check your inbox and spam folder. If you never verified a recovery address, contact the project owner."}
 
 
 def redeem(conn, p, token, purpose, allowed_roles=ACTIVE):

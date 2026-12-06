@@ -30,11 +30,13 @@ class RecoveryTests(unittest.TestCase):
         self.enterContext(patch.object(store, "DATABASE_URL", postgres))
         self.enterContext(patch.object(store, "DB_PATH", Path(root) / "recovery.sqlite3"))
         self.enterContext(patch.dict(os.environ, {
-            "RESEND_API_KEY": "test-intercepted", "RECOVERY_FROM_EMAIL": "preview@example.test",
+            "EMAIL_PROVIDER": "resend", "RESEND_API_KEY": "test-intercepted", "RECOVERY_FROM_EMAIL": "preview@example.test",
             "PULSEROUTE_PUBLIC_ORIGIN": "http://localhost:5173",
             "PULSEROUTE_HOSTED_DEMO": "0", "PULSEROUTE_SECURE_COOKIE": "0",
         }))
         self.client = self.enterContext(TestClient(app))
+        from backend.email_verification import send
+        self.real_send = send
         self.mail = self.enterContext(patch("backend.email_verification.send", return_value=True))
         self.password = "fictional-start-password"
 
@@ -124,6 +126,49 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/auth/me").json()["unit_id"], "AMB-01")
         for role in roles:
             self.assertEqual(self.login("legacy-" + role).json()["role"], role)
+
+    def test_validation_does_not_echo_sensitive_fields(self):
+        result = self.client.post("/api/recovery/password/reset", json={
+            "token": "invalid-token-value", "password": "too-short", "confirmation": "too-short",
+        })
+        self.assertEqual(result.status_code, 422)
+        self.assertEqual(result.headers["Cache-Control"], "no-store")
+        self.assertNotIn("invalid-token-value", result.text)
+        self.assertNotIn("too-short", result.text)
+
+    def test_brevo_signup_username_and_reset_over_intercepted_https(self):
+        import httpx
+        from backend import email_verification as mail
+
+        email = "new-public@example.test"
+        username = "new-public"
+        env = {"EMAIL_PROVIDER": "brevo", "BREVO_API_KEY": "intercepted",
+               "BREVO_SENDER_EMAIL": "sender@example.test"}
+        provider = httpx.Response(201, request=httpx.Request("POST", "https://api.brevo.com/v3/smtp/email"),
+                                  json={"messageId": "intercepted"})
+        with patch.dict(os.environ, env), patch.object(mail.httpx, "post", return_value=provider) as send:
+            with patch.object(mail, "send", wraps=self.real_send):
+                result = self.client.post("/api/public/register", json={"email": email, "username": username})
+                self.assertEqual(result.status_code, 201)
+                self.assertEqual(self.login(username).status_code, 401)
+                payload = send.call_args.kwargs["json"]
+                self.assertEqual(send.call_args.args[0], "https://api.brevo.com/v3/smtp/email")
+                self.assertEqual(payload["to"], [{"email": email}])
+                self.assertEqual(payload["sender"]["email"], env["BREVO_SENDER_EMAIL"])
+                token = payload["textContent"].split("#", 1)[1].splitlines()[0]
+                verify = {"token": token, "password": self.password, "confirmation": self.password}
+                self.assertEqual(self.client.post("/api/public/register/verify", json=verify).status_code, 200)
+                self.assertEqual(self.client.post("/api/public/register/verify", json=verify).status_code, 400)
+                self.assertEqual(self.login(username).status_code, 200)
+                self.assertEqual(self.client.get("/api/recovery/email").json(), {"verified": True})
+                self.assertEqual(self.client.post("/api/recovery/request/username", json={"email": email}).status_code, 202)
+                self.assertIn(username, send.call_args.kwargs["json"]["textContent"])
+                self.assertEqual(self.client.post("/api/recovery/request/password", json={"email": email}).status_code, 202)
+                token = send.call_args.kwargs["json"]["textContent"].split("#", 1)[1].splitlines()[0]
+                reset = {"token": token, "password": "new-fictional-password", "confirmation": "new-fictional-password"}
+                self.assertEqual(self.client.post("/api/recovery/password/reset", json=reset).status_code, 200)
+                self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+                self.assertEqual(self.login(username, reset["password"]).status_code, 200)
 
     def test_sender_mode(self):
         self.assertEqual(self.client.get("/api/recovery/status").json(),

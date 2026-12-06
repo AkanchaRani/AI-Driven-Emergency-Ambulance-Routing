@@ -732,7 +732,7 @@ function App({user,onSignedOut}) {
         <button key={name} onClick={()=>setTab(name)} aria-current={tab===name?'page':undefined} className={tab===name?'active':''}><Icon size={18}/>{name}{name==='Public Reports' && unreadReports.length>0 && <span className="count" aria-label={unreadReports.length+' unread reports'}>{unreadReports.length}</span>}{name==='Notifications' && unread>0 && <span className="count" aria-label={unread+' unread'}>{unread}</span>}</button>
       )}</nav>
       <select className="mobile-nav" aria-label="Workspace view" value={tab} onChange={event=>setTab(event.target.value)}>{nav.map(([name])=><option key={name}>{name}</option>)}</select>
-      <div className="environment"><i/><div>Simulation mode<small>Academic demonstration</small></div></div>
+      <div className="environment"><i/><div>Academic simulation<small>Simulated dispatch workspace</small></div></div>
     </aside>
     <main>
       <header className="topbar">

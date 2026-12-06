@@ -35,13 +35,14 @@ async def guard(request, call_next):
 
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         if request.headers.get("origin") != os.getenv("PULSEROUTE_PUBLIC_ORIGIN"):
-            return JSONResponse({"detail": "Use the authorized demo website."}, status_code=403)
-        if path in {"/api/auth/register", "/api/public/register"}:
-            return JSONResponse({"detail": "Demo accounts are issued by the project owner."}, status_code=403)
+            return JSONResponse({"detail": "Open the official PulseRoute website and try again."}, status_code=403)
+        if (path in {"/api/public/register", "/api/public/register/verify"}
+                and os.getenv("PULSEROUTE_PUBLIC_SIGNUP") != "1"):
+            return JSONResponse({"detail": "Public registration is currently closed. Contact the project administrator for access."}, status_code=403)
         if path in {"/api/public/reports", "/api/public/extract", "/api/help/public/chat"}:
             user = await run_in_threadpool(auth.optional_user, request.cookies.get(auth.COOKIE))
             if not user or user["role"] != "public":
-                return JSONResponse({"detail": "Sign in with an authorized public demo account."}, status_code=403)
+                return JSONResponse({"detail": "Sign in with your public account to continue."}, status_code=403)
         if path == "/api/auth/login":
             try:
                 # The reverse proxy can group users under one address. Keep a

@@ -42,12 +42,14 @@ export function RecoveryForm({mode='enroll',onBack}) {
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
-  const redeem = mode==='reset-password' || ['verify-email','verify-staff'].includes(mode);
+  const redeem = mode==='reset-password' || ['verify-email','verify-staff','verify-registration'].includes(mode);
   const [token] = useState(()=>redeem ? window.location.hash.slice(1) : '');
   const enroll = mode==='enroll';
+  const signup = mode==='verify-registration';
   const reset = mode==='reset-password';
+  const needsPassword = reset || signup;
   const title = {enroll:'Recovery email','forgot-password':'Forgot password','forgot-username':'Forgot username',
-    'reset-password':'Reset password','verify-email':'Verify recovery email','verify-staff':'Verify official email'}[mode];
+    'reset-password':'Reset password','verify-registration':'Finish creating your account','verify-email':'Verify recovery email','verify-staff':'Verify official email'}[mode];
 
   useEffect(()=>{
     if (redeem && window.location.hash) history.replaceState(history.state,'',location.pathname+location.search);
@@ -71,12 +73,12 @@ export function RecoveryForm({mode='enroll',onBack}) {
     if (busy || !enabled) return;
     const form = event.currentTarget;
     const fields = Object.fromEntries(new FormData(form));
-    if (reset && fields.password!==fields.confirmation) {setError('Passwords must match.');return;}
+    if (needsPassword && fields.password!==fields.confirmation) {setError('Passwords must match.');return;}
     const endpoint = {enroll:'/email','forgot-password':'/request/password','forgot-username':'/request/username',
       'reset-password':'/password/reset','verify-email':'/email/verify'}[mode];
     setBusy(true);setError('');setNotice('');
     try {
-      const result = await api(mode==='verify-staff'?'/staff-identity/verify':'/recovery'+endpoint,'POST',redeem?{...fields,token}:fields,AbortSignal.timeout(20000));
+      const result = await api(signup?'/public/register/verify':mode==='verify-staff'?'/staff-identity/verify':'/recovery'+endpoint,'POST',redeem?{...fields,token}:fields,AbortSignal.timeout(20000));
       form.reset();setNotice(result.message);
     } catch (err) {
       setError(err.name==='TimeoutError'?'The request timed out. Please try again.':err.message);
@@ -86,6 +88,7 @@ export function RecoveryForm({mode='enroll',onBack}) {
   const help = {
     'forgot-password':'Enter the recovery email you verified in your PulseRoute account.',
     'forgot-username':'Enter your verified recovery email to request your username.',
+    'verify-registration':'Choose your password to confirm your email and create your public account.',
     'verify-email':'Confirm mailbox ownership to enable account recovery.',
     'verify-staff':'Confirm access to the official mailbox on your staff application.',
     'reset-password':'Choose a new password with at least 12 characters.',
@@ -104,11 +107,11 @@ export function RecoveryForm({mode='enroll',onBack}) {
     {enabled && (!redeem || /^[A-Za-z0-9_-]{43}$/.test(token)) && !(redeem && notice) && <form onSubmit={submit}>
       {!redeem && <label className="field">Recovery email<input type="email" name="email" autoComplete="email" required maxLength={254}/></label>}
       {enroll && <PasswordField label="Current password" name="current_password" autoComplete="current-password"/>}
-      {reset && <>
+      {needsPassword && <>
         <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12}/>
         <PasswordField label="Confirm password" name="confirmation" autoComplete="new-password" minLength={12}/>
       </>}
-      <div className="page-actions"><button className="primary" disabled={busy}>{busy?'Please wait…':reset?'Reset password':redeem?'Verify address':enroll?'Send verification email':'Request recovery email'}</button></div>
+      <div className="page-actions"><button className="primary" disabled={busy}>{busy?'Please wait…':reset?'Reset password':signup?'Verify and create account':redeem?'Verify address':enroll?'Send verification email':'Request recovery email'}</button></div>
     </form>}
     {notice && <p className="auth-feedback" role="status"><CheckCircle2 size={18}/><span>{notice}</span></p>}
     {error && <p className="error" role="alert">{error}</p>}

@@ -13,7 +13,7 @@ This configuration uses a Vercel static frontend, Render FastAPI service, and a 
 
 ## Hosted access and verification
 
-The hosted settings require PostgreSQL and secure cookies at startup. The browser sends API requests to its Vercel origin. The backend checks the configured origin for write requests, prohibits self-registration, requires issued public demo accounts for report submission and Gemini text extraction, and preserves existing role and private tracking-code checks. Public map and code-based tracking access remain available. Demo account provisioning is the owner's responsibility. Free-text fields cannot reliably determine whether a report is fictional, so share account access only with briefed participants.
+The hosted settings require PostgreSQL and secure cookies at startup. The browser sends API requests to its Vercel origin. The backend checks the configured origin for write requests, supports opt-in email-verified public registration and registry-matched staff applications, requires public sign-in for report submission and Gemini text extraction, and preserves existing role and private tracking-code checks. Public map and code-based tracking access remain available. Authorized staff registry entries must be provisioned by a Super Administrator. Use fictional incident information for the academic simulation.
 
 Login is throttled in the database. Proxy traffic can share the same limit. Sensitive API responses use `Cache-Control: no-store`. The configured origin is protection for browser requests. The API still relies on its existing session and role checks for authorization.
 
@@ -38,4 +38,18 @@ The additive schema initializes automatically at backend startup. Back up the ta
 
 A Super Administrator can add fictional staff records and suspend or reactivate them in User Management. Administrators can review the registry and verification state and approve a pending account only after the official mailbox is verified for its registered role. Academic registry matching and mailbox ownership do not verify real-world employment.
 
-Existing approved staff retain access and can enroll from Profile and settings using their current password. Their registry entry remains mailbox-unverified until they confirm the link. Suspension revokes access to linked staff accounts while preserving their accounts and ambulance assignments. Hosted demo mode continues to block public staff self-registration. The staff workflow uses the same sender configuration as recovery email.
+Existing approved staff retain access and can enroll from Profile and settings using their current password. Their registry entry remains mailbox-unverified until they confirm the link. Suspension revokes access to linked staff accounts while preserving their accounts and ambulance assignments. Hosted staff applications are accepted only for eligible registry entries. The staff workflow uses the same sender configuration as recovery email.
+
+### Owner-assisted account recovery
+
+If a participant has a signed-in session and knows their current password, help them enroll their own mailbox in account settings. They must open the verification link themselves.
+
+For a locked-out participant, the project owner should verify their identity privately against the original demo provisioning record through an already trusted contact channel. After verification, the owner can confirm the username privately. Ask the participant to check their password manager first. An account without a verified mailbox has no self-service password reset. Escalate unresolved cases to the authorized database owner through the project's private support process. Do not enroll a substitute address, share reset links, or disclose passwords. Keep existing records and permissions intact.
+
+For delivery troubleshooting, inspect sanitized Render logs for a provider HTTP status or timeout, then check the corresponding event privately in the Resend dashboard. A generic recovery-request acknowledgment does not indicate whether an eligible address matched or whether a message was accepted.
+
+### Brevo transport and verified public registration
+
+Set EMAIL_PROVIDER=brevo, BREVO_API_KEY, BREVO_SENDER_EMAIL and the existing PULSEROUTE_PUBLIC_ORIGIN in the backend environment. Use the verified Brevo sender address. Disable email link rewriting and click tracking for authentication messages. For Resend, set EMAIL_PROVIDER=resend with RESEND_API_KEY and RECOVERY_FROM_EMAIL.
+
+Hosted public self-registration remains closed by default. Set PULSEROUTE_PUBLIC_SIGNUP=1 only when opening email-verified public signup is intended. Hosted staff signup requires an active registry match, verified official email and administrator approval. A public signup starts with username and email. The mailbox recipient chooses the password after following a single-use link valid for 15 minutes. Successful verification creates the account and its verified recovery address together. Existing accounts can enroll recovery addresses through account settings.
