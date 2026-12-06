@@ -1,6 +1,7 @@
 import {StaffFields} from './StaffIdentity';
-import {RecoveryForm, StaffEmailNotice} from './AccountRecovery';
+import {PasswordField, RecoveryForm, StaffEmailNotice} from './AccountRecovery';
 import LandingPreview from './LandingPreview';
+import './AuthExperience.css';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, ArrowRight, ShieldCheck, Siren, UserRound} from 'lucide-react';
 
@@ -146,15 +147,16 @@ export function Session({Dashboard, Portal}) {
     window.history.replaceState(null,'','/?view=login');
     setMode('signin');setNotice(message ?? '');setError('');setUser(null);
   }}/>;
-  return <main className="login-screen">
+  return <main className="login-screen auth-experience">
     <section className="login-intro">
-      <Brand/>
-      <div><ShieldCheck size={36} strokeWidth={1.5}/><h1>Emergency dispatch simulation</h1>
-        <p>Coordinate emergency responses, optimize ambulance routes, and connect patients with suitable hospitals across multiple cities.</p></div>
+      <div className="auth-story"><h1>From first report<br/>to <em>hospital arrival.</em></h1>
+        <p>Practice reporting, dispatch coordination and ambulance tracking in a simulated response.</p></div>
 
+      <svg className="auth-ecg" viewBox="0 0 420 50" preserveAspectRatio="none" aria-hidden="true"><path d="M0 28h220l12-9 11 9h15l10-24 11 43 11-19h130"/></svg>
     </section>
     <section className="login-content">
       <div className="login-entry">
+          <a href="/" className="auth-brand" aria-label="PulseRoute home"><Brand/></a>
           {sessionNotice}
           {recoveryView ? <RecoveryForm key={mode} mode={mode}/> : mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
             <h2 id="account-options-title">Create Account</h2>
@@ -173,13 +175,14 @@ export function Session({Dashboard, Portal}) {
             </div>
             <div className="login-links"><a href="/?view=login">Back to sign in</a></div>
           </section> : <form className="login-form" onSubmit={signIn} key={mode}>
+            <span className="auth-mode-icon" aria-hidden="true"><ShieldCheck size={24}/></span>
             <h2>{mode==='public-register'?'Create public account':registration?'Request staff access':'Sign in'}</h2>
             <p>{mode==='public-register'?'Track your simulated reports in one place.':registration?'Request access from your dispatch administrator.':'Use your PulseRoute account to open your workspace.'}</p>
             {notice && <div className="success" role="status">{notice}</div>}
             {error && <div className="error" role="alert">{error}</div>}
             {mode==='staff-register' && <><StaffEmailNotice/><StaffFields/></>}
             <label className="field">Username<input name="username" autoComplete="username" required maxLength={64}/></label>
-            <label className="field">Password<input name="password" type="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1} required maxLength={256}/></label>
+            <PasswordField label="Password" name="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1}/>
             <button className="primary wide" disabled={busy}>{busy?'Please wait…':mode==='public-register'?'Create public account':registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
             <div className="login-links">
               {registration ? <>

@@ -1,8 +1,22 @@
 import React, {useEffect, useState} from 'react';
+import {ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, MailCheck, UserRound} from 'lucide-react';
 import {api} from './Auth';
 
+export function PasswordField({label,name,autoComplete,minLength=1}) {
+  const [show,setShow] = useState(false);
+  return <div className="field">
+    <label htmlFor={'auth-'+name}>{label}</label>
+    <div className="auth-password">
+      <input id={'auth-'+name} name={name} type={show?'text':'password'} autoComplete={autoComplete}
+        minLength={minLength} maxLength={256} required/>
+      <button type="button" aria-label={(show?'Hide ':'Show ')+label.toLowerCase()}
+        aria-pressed={show} onClick={()=>setShow(v=>!v)}>{show?<EyeOff size={19}/>:<Eye size={19}/>}</button>
+    </div>
+  </div>;
+}
+
 export function TestSenderNotice() {
-  return <p role="status">Email is in Resend test mode. Delivery is restricted to the Resend account owner's email address.</p>;
+  return <p className="auth-mail-notice" role="status">Email test mode. Only the Resend account owner’s mailbox can receive messages.</p>;
 }
 
 export function StaffEmailNotice() {
@@ -25,7 +39,6 @@ export function RecoveryForm({mode='enroll'}) {
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
-  const [show,setShow] = useState(false);
   const redeem = mode==='reset-password' || ['verify-email','verify-staff'].includes(mode);
   const [token] = useState(()=>redeem ? window.location.hash.slice(1) : '');
   const enroll = mode==='enroll';
@@ -61,14 +74,24 @@ export function RecoveryForm({mode='enroll'}) {
     setBusy(true);setError('');setNotice('');
     try {
       const result = await api(mode==='verify-staff'?'/staff-identity/verify':'/recovery'+endpoint,'POST',redeem?{...fields,token}:fields,AbortSignal.timeout(20000));
-      form.reset();setShow(false);setNotice(result.message);
+      form.reset();setNotice(result.message);
     } catch (err) {
       setError(err.name==='TimeoutError'?'The request timed out. Please try again.':err.message);
     } finally {setBusy(false);}
   }
 
-  return <section className="patient-fields" aria-label={title}>
+  const help = {
+    'forgot-password':'Enter the recovery email you verified in your PulseRoute account.',
+    'forgot-username':'Enter your verified recovery email to request your username.',
+    'verify-email':'Confirm mailbox ownership to enable account recovery.',
+    'verify-staff':'Confirm access to the official mailbox on your staff application.',
+    'reset-password':'Choose a new password with at least 12 characters.',
+  };
+  const Icon = mode==='forgot-username' ? UserRound : mode.startsWith('verify') ? MailCheck : KeyRound;
+  return <section className={enroll?'patient-fields auth-enrollment':'login-form auth-recovery'} aria-label={title}>
+    {!enroll && <span className="auth-mode-icon" aria-hidden="true"><Icon size={24}/></span>}
     <h2>{title}</h2>
+    {!enroll && <p>{help[mode]}</p>}
     {enroll && <p>{verified?'A verified recovery address is on file.':'No verified recovery address is on file.'}</p>}
     {enabled===null && <p role="status">Checking email recovery…</p>}
     {enabled===false && <><p role="status">Email recovery is unavailable. Contact the project owner.</p>
@@ -77,14 +100,16 @@ export function RecoveryForm({mode='enroll'}) {
     {enabled && redeem && !/^[A-Za-z0-9_-]{43}$/.test(token) && <p role="alert">Open the full link from your email.</p>}
     {enabled && (!redeem || /^[A-Za-z0-9_-]{43}$/.test(token)) && !(redeem && notice) && <form onSubmit={submit}>
       {!redeem && <label className="field">Recovery email<input type="email" name="email" autoComplete="email" required maxLength={254}/></label>}
-      {enroll && <label className="field">Current password<input type="password" name="current_password" autoComplete="current-password" required maxLength={256}/></label>}
-      {reset && <><label className="field">New password<input type={show?'text':'password'} name="password" autoComplete="new-password" required minLength={12} maxLength={256}/></label>
-        <label className="field">Confirm password<input type={show?'text':'password'} name="confirmation" autoComplete="new-password" required minLength={12} maxLength={256}/></label>
-        <button className="secondary" type="button" aria-pressed={show} onClick={()=>setShow(v=>!v)}>{show?'Hide passwords':'Show passwords'}</button></>}
+      {enroll && <PasswordField label="Current password" name="current_password" autoComplete="current-password"/>}
+      {reset && <>
+        <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12}/>
+        <PasswordField label="Confirm password" name="confirmation" autoComplete="new-password" minLength={12}/>
+      </>}
       <div className="page-actions"><button className="primary" disabled={busy}>{busy?'Please wait…':reset?'Reset password':redeem?'Verify address':enroll?'Send verification email':'Request recovery email'}</button></div>
     </form>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="auth-feedback" role="status"><CheckCircle2 size={18}/><span>{notice}</span></p>}
     {error && <p className="error" role="alert">{error}</p>}
-    {!enroll && <a href="/?view=login">Back to sign in</a>}
+    {!enroll && !redeem && <p className="auth-owner-help">No verified recovery email? Contact the project owner through your existing team contact. If you can still sign in, enroll a recovery address in account settings.</p>}
+    {!enroll && <a className="auth-back" href="/?view=login"><ArrowLeft size={16}/>Back to sign in</a>}
   </section>;
 }

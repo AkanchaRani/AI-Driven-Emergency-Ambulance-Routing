@@ -1,0 +1,68 @@
+/* Scoped to the PulseRoute authentication experience. */
+.auth-experience.login-screen {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);
+  width:min(1330px,calc(100% - 56px)); min-height:calc(100svh - 56px);
+  margin:28px auto; border-radius:24px; background:#0b1423;
+  color:#edf7fa; box-shadow:0 24px 70px #02081055;
+}
+body:has(.auth-experience) { background:#080f1b; }
+.auth-experience .login-intro {
+  position:relative; min-width:0; justify-content:flex-start; border-radius:24px 0 0 24px;
+  padding:clamp(30px,5vw,68px);
+  background:linear-gradient(175deg,#06172de8 2%,#09274750 36%,#00453a10 64%,#071a2de0 100%),
+    url('./landing-ambulance.webp') 57% center/cover no-repeat,#0c2438;
+}
+.auth-experience .auth-story h1 { color:#fff; font-size:clamp(31px,4.25vw,64px); letter-spacing:-.055em; line-height:1.03; }
+.auth-experience .auth-story em { color:#9ce9d9; font-style:normal; }
+.auth-experience .auth-story p { color:#deeeee; line-height:1.6; max-width:285px; }
+.auth-experience .auth-ecg { position:absolute; right:0; bottom:12%; width:79%; height:42px; fill:none; stroke:#91ead3; stroke-width:1.4; opacity:.58; }
+.auth-experience .login-content { min-width:0; padding:clamp(26px,4vw,66px); }
+.auth-experience .login-entry { width:min(100%,430px); min-width:0; overflow-wrap:anywhere; }
+.auth-experience .auth-brand { display:table; margin:0 auto 18px; color:#f5fbfc; text-decoration:none; }
+.auth-experience .auth-brand strong { color:#f5fbfc; }
+.auth-experience .auth-brand small { color:#a9c6cb; }
+.auth-experience .brand-icon { color:#a5f0db; background:#103d40; }
+.auth-experience .login-form {
+  background:#111f30; border:1px solid #2c4353; border-radius:17px;
+  padding:clamp(20px,3vw,36px); box-shadow:0 20px 38px #04091252;
+  animation:auth-enter .23s ease both;
+}
+.auth-experience .login-form h2 { color:#edf7fa; font-size:clamp(27px,3vw,39px); letter-spacing:-.04em; line-height:1.1; }
+.auth-experience .login-form p { color:#b6cbd2; line-height:1.55; }
+.auth-experience .login-form :is(input,select) { width:100%; min-height:47px; background:#0a1524; color:#edf7fa; border-color:#3a5464; }
+.auth-experience .login-form .primary {
+  width:100%; min-height:49px; justify-content:center; background:#79e2c9; color:#082620;
+  box-shadow:0 4px 12px #14655627; transition:background .18s,transform .18s;
+}
+.auth-experience .login-form .primary:hover:enabled { background:#9cf0db; transform:translateY(-1px); }
+.auth-experience .auth-mode-icon { display:grid; place-items:center; width:40px; height:40px; margin-bottom:14px; color:#a4eedb; background:#194440; border-radius:11px; }
+.auth-experience a:is(.auth-back,.secondary), .auth-experience .login-links a { color:#a3ebda; }
+.auth-experience .auth-back { display:inline-flex; gap:8px; align-items:center; min-height:44px; font-weight:650; }
+.auth-experience .auth-mail-notice, .auth-experience .auth-feedback { padding:12px 14px; border-radius:9px; background:#173b3c; color:#dcf6ee; }
+.auth-experience .auth-feedback { display:flex; gap:9px; align-items:flex-start; }
+.auth-experience .auth-feedback svg { flex:none; margin-top:3px; }
+.auth-experience .auth-owner-help { font-size:13px; margin:18px 0 2px; }
+.auth-experience .login-report { border-color:#304655; }
+.auth-experience .login-report :is(h3,p) { color:#afc6cb; }
+.auth-experience .login-report a { color:#a3ebda; }
+.auth-experience .login-report .secondary, .auth-experience .login-form .secondary { background:#101c2b; color:#e5f7f2; border-color:#395867; }
+.auth-experience .account-option { background:#101c2b; color:#e5f7f2; border-color:#395867; }
+.auth-experience .account-option small { color:#afc6cb; }
+.auth-experience :focus-visible { outline:3px solid #64d5bd; outline-offset:2px; }
+.auth-password { position:relative; min-width:0; }
+.auth-password input { width:100%; padding-inline-end:52px !important; }
+.auth-password button { position:absolute; inset:0 1px 0 auto; width:46px; display:grid; place-items:center; border:0; border-radius:8px; background:transparent; color:#33596a; }
+.auth-experience .auth-password button { color:#a5cbd1; }
+@keyframes auth-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+@media(max-width:950px) { .auth-experience.login-screen { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); } }
+@media(max-width:730px) {
+  .auth-experience.login-screen { width:calc(100% - 24px); margin:12px auto; min-height:calc(100svh - 24px); grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; border-radius:16px; }
+  .auth-experience .login-intro { min-height:135px; border-radius:16px 16px 0 0; padding:14px 23px; justify-content:flex-end; background-position:62% 44%; }
+  .auth-experience .auth-story h1 { font-size:25px; margin:0; }
+  .auth-experience .auth-story p { display:none; }
+  .auth-experience .auth-ecg { top:17%; bottom:auto; width:55%; height:30px; }
+  .auth-experience .login-content { padding:20px 15px; place-items:start center; }
+}
+@media(prefers-reduced-motion:reduce) { .auth-experience .login-form, .auth-experience .login-form .primary { animation:none; transition:none; } }
+.auth-experience .login-form .field, .auth-experience .login-report .login-emergency-note { color:#d2e2e8; }
+.auth-experience .account-option:hover { background:#194440; border-color:#79e2c9; }
