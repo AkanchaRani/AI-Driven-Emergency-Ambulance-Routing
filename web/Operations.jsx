@@ -1,3 +1,5 @@
+import {StaffIdentityPanel} from './StaffIdentity';
+import {RecoveryForm} from './AccountRecovery';
 import React, {useEffect, useState} from 'react';
 import {Bell, Check, Plus, Save, TriangleAlert} from 'lucide-react';
 import {api} from './Auth';
@@ -145,6 +147,7 @@ export function Profile({user, roleName, units, run, working, onError, onSignedO
         </label>)}
         <button className="primary" disabled={working}>Update password</button>
       </form>
+      <div className="panel-body"><RecoveryForm/>{['dispatcher','crew'].includes(user.role) && <StaffIdentityPanel role={user.role}/>}</div>
     </section>}
     {approvalsOnly && <section className="card">
       <div className="card-head"><h2>Pending Approvals</h2></div>

@@ -82,12 +82,16 @@ def session_hash(token):
 
 
 def optional_user(token):
+    from . import staff_identity
+
     if token:
         with store.connection() as (conn, p):
             row = conn.execute(
                 "SELECT a.username, a.role, a.unit_id FROM login_sessions s JOIN accounts a "
                 f"ON a.username = s.username WHERE s.token_hash = {p} AND s.expires > {p}",
                 (session_hash(token), int(time()))).fetchone()
+            if row and staff_identity.blocked(conn, p, row[0]):
+                return None
         if row and row[1] not in ("disabled", "pending", "rejected"):
             return {"username": row[0], "role": row[1], "unit_id": row[2]}
     return None
@@ -114,6 +118,8 @@ def dispatcher(user: Annotated[dict, Depends(current_user)]):
 @router.post("/login")
 def login(credentials: Credentials, response: Response,
           previous: Annotated[str | None, Cookie(alias=COOKIE)] = None):
+    from . import staff_identity
+
     username = credentials.username.strip().lower()
     with store.connection() as (conn, p):
         row = conn.execute(f"SELECT role, salt, password_hash, unit_id FROM accounts WHERE username = {p}",
@@ -133,7 +139,7 @@ def login(credentials: Credentials, response: Response,
         # Serialize with password changes before issuing a session for this hash.
         valid = conn.execute(f"UPDATE accounts SET role = role WHERE username = {p} AND password_hash = {p} AND role = {p}",
                              (username, expected, role))
-        if valid.rowcount != 1:
+        if valid.rowcount != 1 or staff_identity.blocked(conn, p, username):
             raise HTTPException(401, "Credentials changed. Sign in again.")
         conn.execute(f"DELETE FROM login_sessions WHERE expires <= {p}", (now,))
         if previous:
@@ -175,15 +181,6 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=12, max_length=256)
 
 
-@router.post("/register", status_code=201)
-def register(credentials: Credentials):
-    try:
-        create_account(credentials.username, credentials.password, "pending")
-    except ValueError as error:
-        raise HTTPException(400, str(error)) from error
-    return {"message": "Registration submitted. An administrator must approve your access."}
-
-
 @router.get("/accounts", dependencies=[Depends(administrator)])
 def pending_accounts():
     with store.connection() as (conn, _):
@@ -192,13 +189,15 @@ def pending_accounts():
 
 
 def decide_registration(username, role, unit_id, action, user):
-    from . import admin
+    from . import admin, staff_identity
 
     with store.connection() as (conn, p):
         admin.lock(conn)
         current = conn.execute(f"SELECT role FROM accounts WHERE username = {p}", (user["username"],)).fetchone()
         if not current or current[0] not in ("administrator", "super_admin"):
             raise HTTPException(403, "An administrator account is required.")
+        if action == "approved":
+            staff_identity.check_approval(conn, p, username, role)
         updated = conn.execute(f"UPDATE accounts SET role = {p}, unit_id = {p} "
                                f"WHERE username = {p} AND role = 'pending'",
                                (role, unit_id, username))

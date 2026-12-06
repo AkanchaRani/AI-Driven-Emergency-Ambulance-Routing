@@ -1,3 +1,4 @@
+import {StaffIdentityPanel} from './StaffIdentity';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import L from 'leaflet';
@@ -1071,6 +1072,7 @@ function App({user,onSignedOut}) {
         })}/>}
         {tab==='User Management' && canManage && <>
           <Profile key={refreshIndex} approvalsOnly afterDecision={()=>setAuditIndex(index=>index+1)} user={user} units={data?.units ?? []} run={run} working={working} onError={handleError}/>
+          <StaffIdentityPanel registry manage={isSuper}/>
           {isSuper && <AdminPermissions key={refreshIndex + ":" + auditIndex} run={run} working={working} onError={handleError} username={user.username} onSignedOut={onSignedOut}/>}
         </>}
         {tab==='Profile and settings' && <Profile key={refreshIndex} user={user} roleName={roleName} units={units} run={run} working={working} onError={handleError} onSignedOut={onSignedOut}/>}

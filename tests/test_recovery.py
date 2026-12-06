@@ -1,0 +1,166 @@
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+import psycopg
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+from fastapi.testclient import TestClient
+
+from backend import auth, store
+from backend.main import app
+
+
+class RecoveryTests(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(TemporaryDirectory())
+        postgres = os.getenv("RECOVERY_TEST_POSTGRES")
+        if postgres:
+            if conninfo_to_dict(postgres).get("host") not in {"localhost", "127.0.0.1", "::1"}:
+                raise ValueError("Recovery test PostgreSQL must be local.")
+            schema = "recovery_test_" + uuid4().hex
+            conn = self.enterContext(psycopg.connect(postgres, autocommit=True))
+            conn.execute(psycopg.sql.SQL("CREATE SCHEMA {}").format(psycopg.sql.Identifier(schema)))
+            self.addCleanup(conn.execute, psycopg.sql.SQL("DROP SCHEMA {} CASCADE").format(psycopg.sql.Identifier(schema)))
+            postgres = make_conninfo(postgres, options="-c search_path=" + schema)
+        self.enterContext(patch.object(store, "DATABASE_URL", postgres))
+        self.enterContext(patch.object(store, "DB_PATH", Path(root) / "recovery.sqlite3"))
+        self.enterContext(patch.dict(os.environ, {
+            "RESEND_API_KEY": "test-intercepted", "RECOVERY_FROM_EMAIL": "preview@example.test",
+            "PULSEROUTE_PUBLIC_ORIGIN": "http://localhost:5173",
+            "PULSEROUTE_HOSTED_DEMO": "0", "PULSEROUTE_SECURE_COOKIE": "0",
+        }))
+        self.client = self.enterContext(TestClient(app))
+        self.mail = self.enterContext(patch("backend.email_verification.send", return_value=True))
+        self.password = "fictional-start-password"
+
+    def login(self, name, password=None):
+        return self.client.post("/api/auth/login", json={"username": name, "password": password or self.password})
+
+    def enroll(self, email):
+        result = self.client.post("/api/recovery/email", json={"email": email, "current_password": self.password})
+        self.assertEqual(result.status_code, 200, result.text)
+        return self.mail.call_args.args[2].split("#", 1)[1].splitlines()[0]
+
+    def test_all_four_roles_and_single_use_reset(self):
+        for role in ("public", "dispatcher", "crew", "super_admin"):
+            name = "fixture-" + role
+            email = name + "@example.test"
+            unit = "AMB-01" if role == "crew" else None
+            if role == "super_admin":
+                from backend import admin
+                admin.bootstrap(name, self.password)
+            else:
+                auth.create_account(name, self.password, role, unit)
+            self.assertEqual(self.login(name).status_code, 200)
+            token = self.enroll(email)
+            self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 200)
+            self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 400)
+            response = self.client.post("/api/recovery/request/username", json={"email": email})
+            self.assertEqual(response.status_code, 202)
+            self.assertIn(name, self.mail.call_args.args[2])
+            response = self.client.post("/api/recovery/request/password", json={"email": email})
+            self.assertEqual(response.status_code, 202)
+            reset = self.mail.call_args.args[2].split("#", 1)[1].splitlines()[0]
+            fields = {"token": reset, "password": "fictional-new-password", "confirmation": "fictional-new-password"}
+            self.assertEqual(self.client.post("/api/recovery/password/reset", json={**fields, "confirmation": self.password}).status_code, 400)
+            self.assertEqual(self.client.post("/api/recovery/password/reset", json=fields).status_code, 200)
+            # The caller's existing session is still in its cookie jar.
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+            self.assertEqual(self.client.post("/api/recovery/password/reset", json=fields).status_code, 400)
+            self.assertEqual(self.login(name).status_code, 401)
+            logged = self.login(name, fields["password"])
+            self.assertEqual(logged.status_code, 200)
+            self.assertEqual((logged.json()["role"], logged.json()["unit_id"]), (role, unit))
+
+    def test_disabled_and_uniform_responses(self):
+        with patch.dict(os.environ, {"RESEND_API_KEY": ""}):
+            self.assertFalse(self.client.get("/api/recovery/status").json()["enabled"])
+            response = self.client.post("/api/recovery/request/password", json={"email": "unknown@example.test"})
+            self.assertEqual(response.status_code, 503)
+        auth.create_account("fixture-existing", self.password, "public")
+        self.assertEqual(self.login("fixture-existing").status_code, 200)
+        token = self.enroll("existing@example.test")
+        self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 200)
+        known = self.client.post("/api/recovery/request/password", json={"email": "existing@example.test"})
+        self.assertEqual(known.status_code, 202)
+        self.mail.reset_mock()
+        unknown = self.client.post("/api/recovery/request/password", json={"email": "unknown@example.test"})
+        self.assertEqual((known.status_code, known.json()), (unknown.status_code, unknown.json()))
+        self.mail.assert_not_called()
+        for _ in range(3):
+            self.client.post("/api/recovery/request/password", json={"email": "existing@example.test"})
+        self.assertEqual(self.mail.call_count, 2)
+
+    def test_initialization_preserves_existing_roles_credentials_and_sessions(self):
+        from backend import admin, email_verification, staff_identity
+
+        roles = ("public", "dispatcher", "crew", "super_admin")
+        for role in roles:
+            name = "legacy-" + role
+            if role == "super_admin":
+                admin.bootstrap(name, self.password)
+            else:
+                auth.create_account(name, self.password, role, "AMB-01" if role == "crew" else None)
+        self.assertEqual(self.login("legacy-crew").status_code, 200)
+        with store.connection() as (conn, _):
+            existing = conn.execute("SELECT * FROM accounts ORDER BY username").fetchall()
+            for table in ("staff_verifications", "staff_registry", "email_challenges",
+                          "recovery_emails", "recovery_limits"):
+                conn.execute(f"DROP TABLE {table}")
+
+        for _ in range(2):
+            auth.initialize()
+            email_verification.initialize()
+            staff_identity.initialize()
+            admin.initialize()
+        with store.connection() as (conn, _):
+            self.assertEqual(conn.execute("SELECT * FROM accounts ORDER BY username").fetchall(), existing)
+            self.assertEqual(conn.execute("SELECT completed FROM admin_setup").fetchone(), (1,))
+        self.assertEqual(self.client.get("/api/auth/me").json()["unit_id"], "AMB-01")
+        for role in roles:
+            self.assertEqual(self.login("legacy-" + role).json()["role"], role)
+
+    def test_sender_mode(self):
+        self.assertEqual(self.client.get("/api/recovery/status").json(),
+                         {"enabled": True, "test_sender": False})
+        with patch.dict(os.environ, {"RECOVERY_FROM_EMAIL": "PulseRoute <onboarding@resend.dev>"}):
+            self.assertEqual(self.client.get("/api/recovery/status").json(),
+                             {"enabled": True, "test_sender": True})
+
+    def test_expiry_and_provider_failure(self):
+        auth.create_account("fixture-expiry", self.password, "crew", "AMB-01")
+        self.assertEqual(self.login("fixture-expiry").status_code, 200)
+        email = "expiry@example.test"
+        self.mail.return_value = False
+        self.assertEqual(self.client.post("/api/recovery/email", json={"email": email, "current_password": self.password}).status_code, 503)
+        self.assertFalse(self.client.get("/api/recovery/email").json()["verified"])
+        self.mail.return_value = True
+        token = self.enroll(email)
+        with store.connection() as (conn, _):
+            conn.execute("UPDATE email_challenges SET expires=0")
+        self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 400)
+
+    def test_concurrent_redemption_only_commits_once(self):
+        name = "fixture-concurrent"
+        email = "concurrent@example.test"
+        auth.create_account(name, self.password, "public")
+        self.assertEqual(self.login(name).status_code, 200)
+        token = self.enroll(email)
+        self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 200)
+        self.assertEqual(self.client.post("/api/recovery/request/password", json={"email": email}).status_code, 202)
+        reset = self.mail.call_args.args[2].split("#", 1)[1].splitlines()[0]
+
+        # Reuse the initialized app without simultaneous lifespan DDL.
+        def submit(password):
+            return self.client.post("/api/recovery/password/reset", json={
+                "token": reset, "password": password, "confirmation": password
+            }).status_code
+
+        with ThreadPoolExecutor(2) as workers:
+            results = list(workers.map(submit, ("fictional-new-alpha", "fictional-new-beta")))
+        self.assertEqual(sorted(results), [200, 400])

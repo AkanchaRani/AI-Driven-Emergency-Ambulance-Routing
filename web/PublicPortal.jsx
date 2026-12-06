@@ -1,3 +1,4 @@
+import {RecoveryForm} from './AccountRecovery';
 import React, {useEffect, useRef, useState} from 'react';
 
 import {ArrowRight, LocateFixed, Phone, Mic, Square, Camera, Images, ChevronDown, ShieldCheck, CheckCircle2, Copy} from 'lucide-react';
@@ -467,7 +468,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
             </div><div>{tracked.tracking?.ambulance_point && mapConfig?.street_tiles ? <PublicTrackingMap key={tracked.id} tracking={tracked.tracking} tiles={mapConfig.street_tiles}/> : <div className="tracking-empty"><h3>{tracked.tracking?.ambulance_point?'Map configuration unavailable':'Awaiting assignment'}</h3><p>Simulated tracking appears when an ambulance is allocated. No real emergency services are contacted.</p></div>}</div>
           </div>}
         </section>}
-        {view==="public-account" && <div className="portal-single card panel-body">{user?<><h2>My Account</h2><p>Signed in as {user.username}</p><button type="button" className="secondary" onClick={()=>go("my-reports")}>My Reports</button></>:<a href="/?view=login">Sign in to access your account</a>}</div>}
+        {view==="public-account" && <div className="portal-single card panel-body">{user?<><h2>My Account</h2><p>Signed in as {user.username}</p><RecoveryForm/><button type="button" className="secondary" onClick={()=>go("my-reports")}>My Reports</button></>:<a href="/?view=login">Sign in to access your account</a>}</div>}
         {view==="my-reports" && <div className="portal-single">{user ? <section className="card"><div className="card-head"><h2>My reports</h2></div>
           <div className="panel-body">{owned.length ? owned.map(item=><div className="owned-report" key={item.id}><TrackingStatus report={item}/>{item.tracking_code && <div className="tracking-code-box"><label className="field">Private tracking code<input value={item.tracking_code} readOnly onFocus={e=>e.target.select()}/></label><div className="page-actions"><button type="button" className="secondary" onClick={()=>copyCode(item.tracking_code)}><Copy size={16}/>Copy</button><button type="button" className="primary" onClick={()=>openTracking(item.tracking_code,item)}>Track My Report</button></div></div>}</div>) :
             <p>Reports submitted while signed in will appear here.</p>}{copyNote && <p role="status">{copyNote}</p>}</div></section> :

@@ -25,3 +25,17 @@ After deployment, verify HTTPS, `/api/ready`, all four roles, logout, report sub
 - [Render Free](https://render.com/docs/free) spins down after 15 minutes idle and provides 750 free instance hours per workspace per month. The service filesystem is ephemeral. A cold start can delay the first API request.
 - [Neon Free](https://neon.com/pricing) currently lists 100 CU-hours per project monthly and 1 GB storage per project. Compute scales to zero after inactivity. Readiness polling may count as database activity; monitor compute usage.
 - [Gemini free tier](https://ai.google.dev/gemini-api/docs/pricing) has model-specific eligibility and quotas. Check the active limits in AI Studio.
+
+## Optional recovery email
+
+Set `RESEND_API_KEY` and `RECOVERY_FROM_EMAIL` in the backend environment. Use a Resend sending key. A sender at resend.dev is restricted to the Resend account owner's email for live tests. Use a sender on a verified domain for general delivery. The app identifies test mode without publishing the recipient address. Keep mail link tracking disabled for recovery messages. The same trusted `PULSEROUTE_PUBLIC_ORIGIN` used for hosted API writes supplies the recovery link origin. Local testing can use `http://localhost:5173`. Recovery remains unavailable without configuration.
+
+Users enroll through My Account or Profile and settings by entering their current password and confirming a link in the mailbox. Existing accounts have no recovery address until enrollment. For locked-out accounts without a verified address, contact the project owner for separate identity verification. The recovery pages cannot establish ownership from a newly supplied email.
+
+The additive schema initializes automatically at backend startup. Back up the target database and verify actual delivery to an authorized test mailbox before enabling recovery on a deployment. Username and password recovery requests give a generic acknowledgment for all addresses. Provider acceptance and actual inbox delivery are separate.
+
+## Academic staff registry
+
+A Super Administrator can add fictional staff records and suspend or reactivate them in User Management. Administrators can review the registry and verification state and approve a pending account only after the official mailbox is verified for its registered role. Academic registry matching and mailbox ownership do not verify real-world employment.
+
+Existing approved staff retain access and can enroll from Profile and settings using their current password. Their registry entry remains mailbox-unverified until they confirm the link. Suspension revokes access to linked staff accounts while preserving their accounts and ambulance assignments. Hosted demo mode continues to block public staff self-registration. The staff workflow uses the same sender configuration as recovery email.

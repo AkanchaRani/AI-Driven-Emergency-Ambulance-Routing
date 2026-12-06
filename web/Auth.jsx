@@ -1,3 +1,5 @@
+import {StaffFields} from './StaffIdentity';
+import {RecoveryForm, StaffEmailNotice} from './AccountRecovery';
 import LandingPreview from './LandingPreview';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Activity, ArrowRight, ShieldCheck, Siren, UserRound} from 'lucide-react';
@@ -22,10 +24,13 @@ export function Brand() {
     <div><strong>PulseRoute</strong><small>EMERGENCY DISPATCH</small></div></div>;
 }
 
+const recoveryViews = ['forgot-password','forgot-username','verify-email','reset-password','verify-staff'];
+
 function currentView() {
   const view = new URLSearchParams(window.location.search).get('view');
   if (view==='public-home') return 'report';
   if (view==='login') return 'signin';
+  if (recoveryViews.includes(view)) return view;
   return ['report','track','public-account','my-reports','create-account','staff-register','public-register','landing-preview'].includes(view) ? view : 'home';
 }
 
@@ -68,7 +73,8 @@ export function Session({Dashboard, Portal}) {
     }
   },[]);
 
-  const previewOnly = mode==='landing-preview';
+  const recoveryView = recoveryViews.includes(mode);
+  const previewOnly = mode==='landing-preview' || recoveryView;
   useEffect(()=>{
     if (previewOnly) return;
     verifySession();
@@ -85,11 +91,11 @@ export function Session({Dashboard, Portal}) {
     </div> : null;
 
   useEffect(()=>{
-    if (user?.role==='public' && !['report','track','public-account','my-reports','landing-preview'].includes(mode)) {
+    if (user?.role==='public' && !recoveryView && !['report','track','public-account','my-reports','landing-preview'].includes(mode)) {
       window.history.replaceState(null,'','/?view=report');
       setMode('report');
     }
-  },[user,mode]);
+  },[user,mode,recoveryView]);
 
   async function signIn(event) {
     event.preventDefault();
@@ -125,7 +131,7 @@ export function Session({Dashboard, Portal}) {
     return ()=>window.removeEventListener('popstate',sync);
   },[]);
   if (mode==='landing-preview' || (mode==='home' && !user)) return <LandingPreview sessionNotice={sessionNotice}/>;
-  if (['report','track','public-account','my-reports'].includes(mode) || user?.role==='public') return <Portal view={mode==='signin'?'report':mode} onNavigate={next=>{window.history.pushState(null,'','/?view='+next);setMode(next);window.scrollTo(0,0);}}
+  if (!recoveryView && (['report','track','public-account','my-reports'].includes(mode) || user?.role==='public')) return <Portal view={mode==='signin'?'report':mode} onNavigate={next=>{window.history.pushState(null,'','/?view='+next);setMode(next);window.scrollTo(0,0);}}
     user={user?.role==='public' ? user : null} staffSignedIn={Boolean(user && user.role!=='public')}
     onSignOut={async()=>{
       try {
@@ -136,7 +142,7 @@ export function Session({Dashboard, Portal}) {
         setUser(null);
       } catch (err) {setError(err.message);}
     }} sessionError={error} sessionNotice={sessionNotice}/>;
-  if (user) return <Dashboard user={user} onSignedOut={message=>{
+  if (user && !recoveryView) return <Dashboard user={user} onSignedOut={message=>{
     window.history.replaceState(null,'','/?view=login');
     setMode('signin');setNotice(message ?? '');setError('');setUser(null);
   }}/>;
@@ -150,7 +156,7 @@ export function Session({Dashboard, Portal}) {
     <section className="login-content">
       <div className="login-entry">
           {sessionNotice}
-          {mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
+          {recoveryView ? <RecoveryForm key={mode} mode={mode}/> : mode==='create-account' ? <section className="login-form" aria-labelledby="account-options-title">
             <h2 id="account-options-title">Create Account</h2>
             <p>Choose how you want to use PulseRoute.</p>
             <div className="account-options">
@@ -171,6 +177,7 @@ export function Session({Dashboard, Portal}) {
             <p>{mode==='public-register'?'Track your simulated reports in one place.':registration?'Request access from your dispatch administrator.':'Use your PulseRoute account to open your workspace.'}</p>
             {notice && <div className="success" role="status">{notice}</div>}
             {error && <div className="error" role="alert">{error}</div>}
+            {mode==='staff-register' && <><StaffEmailNotice/><StaffFields/></>}
             <label className="field">Username<input name="username" autoComplete="username" required maxLength={64}/></label>
             <label className="field">Password<input name="password" type="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1} required maxLength={256}/></label>
             <button className="primary wide" disabled={busy}>{busy?'Please wait…':mode==='public-register'?'Create public account':registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
@@ -178,7 +185,11 @@ export function Session({Dashboard, Portal}) {
               {registration ? <>
                 <a href="/?view=create-account">Account options</a>
                 <a href="/?view=login">Back to sign in</a>
-              </> : <a href="/?view=create-account">Create Account</a>}
+              </> : <>
+                <a href="/?view=create-account">Create Account</a>
+                <a href="/?view=forgot-password">Forgot Password</a>
+                <a href="/?view=forgot-username">Forgot Username</a>
+              </>}
             </div>
           </form>}
           <section className="login-report" aria-label="Public emergency reporting">

@@ -61,7 +61,8 @@ class OperationsTest(unittest.TestCase):
             **INCIDENT, "unit_id": unit2, "hospital_id": hospital})
         self.assertEqual(second.status_code, 201)
         credentials = {"username": "crew", "password": PASSWORD}
-        self.assertEqual(self.client.post("/api/auth/register", json=credentials).status_code, 201)
+        from test_staff_identity import register_verified
+        register_verified(self.client, "crew", "crew")
         self.assertEqual(login(self.client, "crew").status_code, 403)
         approval = {"role": "crew", "unit_id": unit1}
         self.assertEqual(self.client.patch("/api/auth/accounts/crew", json=approval).status_code, 403)

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import admin, auth, deployment, geocode, geography, helpdesk, history, operations, public_portal, resources, store
+from . import recovery, staff_identity
 from .models import METRICS, SEVERITY_FIELDS, classify, predict_eta
 from .routing import (CITIES, DEFAULT_CITY, EDGES, NODES, SITES, TRAFFIC, advance_position,
                       distance, route, simulated_route)
@@ -72,6 +73,8 @@ async def lifespan(_app):
     deployment.validate_configuration()
     store.initialize()
     auth.initialize()
+    recovery.mail.initialize()
+    staff_identity.initialize()
     store.initialize_relationships()
     admin.initialize()
     operations.initialize()
@@ -82,6 +85,9 @@ async def lifespan(_app):
 
 app = FastAPI(title="AI-Driven Emergency Ambulance Routing", lifespan=lifespan)
 app.include_router(auth.router)
+app.include_router(recovery.router)
+app.include_router(staff_identity.router)
+app.add_api_route("/api/auth/register", staff_identity.register, methods=["POST"], status_code=201)
 app.include_router(admin.router)
 app.include_router(operations.router)
 app.include_router(helpdesk.router)

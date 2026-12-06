@@ -24,8 +24,8 @@ class AdminCityTest(unittest.TestCase):
         applicants = ("new-operator", "new-crew", "rejected-applicant")
         with TestClient(app) as guest:
             for name in applicants:
-                self.assertEqual(guest.post("/api/auth/register", json={
-                    "username": name, "password": PASSWORD}).status_code, 201)
+                from test_staff_identity import register_verified
+                register_verified(guest, name, "crew" if name == "new-crew" else "dispatcher")
                 self.assertEqual(login(guest, name).status_code, 403)
             self.assertEqual(guest.get("/api/auth/accounts").status_code, 401)
         rejected_path = "/api/auth/accounts/rejected-applicant/reject"
@@ -74,8 +74,8 @@ class AdminCityTest(unittest.TestCase):
             self.assertEqual(reviewer.get("/api/auth/accounts").status_code, 200)
             self.assertEqual(reviewer.get("/api/admin/audit").status_code, 403)
             self.assertEqual(reviewer.post("/api/admin/accounts", json=credentials).status_code, 403)
-            self.assertEqual(reviewer.post("/api/auth/register", json={
-                "username": "pendingcrew", "password": PASSWORD}).status_code, 201)
+            from test_staff_identity import register_verified
+            register_verified(reviewer, "pendingcrew", "crew")
             self.assertEqual(reviewer.patch("/api/auth/accounts/pendingcrew", json={
                 "role": "super_admin"}).status_code, 422)
             self.assertEqual(reviewer.patch("/api/auth/accounts/pendingcrew", json={
