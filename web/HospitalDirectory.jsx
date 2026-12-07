@@ -2,6 +2,13 @@ import React, {useEffect, useState} from 'react';
 import {api} from './Auth';
 import {PlaceSearch} from './PlaceSearch';
 
+export function mappedServiceComparison(departments, requirements) {
+  const tags = new Set((departments ?? []).map(value=>value.trim().toLowerCase()));
+  return requirements.map(requirement=>({
+    requirement, listed:tags.has(requirement.toLowerCase())
+  }));
+}
+
 export function GeographicCredit() {
   return <small className="detail"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>
     {' · '}<a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></small>;

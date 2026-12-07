@@ -11,6 +11,9 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
   const [search,setSearch] = useState('');
   const [managed,setManaged] = useState('');
   const [impact,setImpact] = useState(null);
+  const [diagnostics,setDiagnostics] = useState(null);
+  const account = accounts.find(candidate=>candidate.username===managed);
+  const permissionAccount = accounts.find(candidate=>candidate.username===selected);
   const visible = accounts.filter(account => [account.username,roles[account.role],account.unit_id]
     .some(value=>value?.toLowerCase().includes(search.trim().toLowerCase())));
   async function load() {
@@ -47,6 +50,7 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
       await api(action==='suspend'?path:path+'/'+action,action==='suspend'?'PATCH':'POST',data);
       form.reset();
       setImpact(null);
+      if (action==='delete') setManaged('');
       await load();
     }, action==='password-reset'?'Email provider accepted the reset request.':'Account updated.');
   }
@@ -55,18 +59,21 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
     <section className="card">
       <div className="card-head"><h2>User management</h2></div>
       <form className="panel-body" onSubmit={manage}>
-        <label className="field">Search accounts<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Username, role or unit"/></label>
+        <label className="field">Search accounts<input value={search} disabled={working} onChange={e=>{setSearch(e.target.value);setManaged('');setImpact(null);}} placeholder="Username, role or unit"/></label>
         <label className="field">Account<select value={managed} disabled={working} onChange={e=>{setManaged(e.target.value);setImpact(null);}}>
           <option value="">Choose an account</option>
           {visible.map(a=><option key={a.username} value={a.username}>{a.username} · {roles[a.role]}{a.unit_id?' · '+a.unit_id:''}</option>)}
         </select></label>
-        {managed && <>
+        {account && <>
+          {account.role==='pending' && <p className="detail">Use Pending Approvals to approve or reject this application.</p>}
+          {account.role==='disabled' && !account.can_reactivate && <p className="detail">This legacy suspension has no recorded prior role.</p>}
+          {account.last_super_admin && <p className="detail">This is the last active Super Admin.</p>}
+          {!account.can_request_reset && <p className="detail">Password reset requires an active account with a verified recovery email.</p>}
           <label className="field">Your current password<input name="current_password" type="password" required autoComplete="current-password"/></label>
           <div className="page-actions">
-            <button className="secondary" name="action" value="password-reset" disabled={working}>Send password reset</button>
-            {accounts.find(a=>a.username===managed)?.role==='disabled'
-              ? <button className="secondary" name="action" value="reactivate" disabled={working}>Reactivate</button>
-              : <button className="secondary" name="action" value="suspend" disabled={working || managed===username}>Suspend</button>}
+            {account.can_request_reset && <button className="secondary" name="action" value="password-reset" disabled={working}>Send password reset</button>}
+            {account.can_reactivate && <button className="secondary" name="action" value="reactivate" disabled={working}>Reactivate</button>}
+            {account.can_suspend && managed!==username && <button className="secondary" name="action" value="suspend" disabled={working}>Suspend</button>}
             <button type="button" className="secondary" disabled={working || managed===username} onClick={()=>run(async()=>{
               setImpact(await api('/admin/accounts/'+encodeURIComponent(managed)+'/deletion-impact'));
             })}>Review deletion</button>
@@ -81,6 +88,20 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
           </div>}
         </>}
       </form>
+      <details className="panel-body">
+        <summary>Recovery email delivery diagnostics</summary>
+        <p className="detail">Provider acceptance tracks accepted requests. Check the provider's transactional log for delivery or bounce.</p>
+        <button type="button" className="secondary" disabled={working} onClick={()=>run(async()=>{
+          setDiagnostics(await api('/recovery/delivery-diagnostics'));
+        })}>Load delivery totals</button>
+        {diagnostics && (diagnostics.days.length ? <div className="table-wrap"><table>
+          <thead><tr><th>UTC date</th><th>Provider</th><th>Outcome</th><th>Count</th></tr></thead>
+          <tbody>{diagnostics.days.map(row=><tr key={JSON.stringify([row.utc_day,row.provider,row.outcome])}>
+            <td>{new Date(row.utc_day*86400000).toISOString().slice(0,10)}</td><td>{row.provider}</td>
+            <td>{row.outcome.replaceAll('_',' ')}</td><td>{row.count}</td>
+          </tr>)}</tbody>
+        </table></div> : <p role="status">No delivery events recorded.</p>)}
+      </details>
     </section>
     <div className="report-grid admin-permissions">
       <section className="card">
@@ -97,13 +118,13 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
         <div className="card-head"><h2>Change account permissions</h2></div>
         <form className="panel-body" onSubmit={event=>submit(event,false)}>
           <label className="field">Account<select required value={selected} onChange={event=>setSelected(event.target.value)}>
-            <option value="">Choose an account</option>{accounts.filter(a=>!['pending','disabled','rejected','public'].includes(a.role)).map(a=>
+            <option value="">Choose an account</option>{accounts.filter(a=>!a.last_super_admin && !a.unit_id && !['pending','disabled','rejected','public'].includes(a.role)).map(a=>
               <option key={a.username} value={a.username}>{a.username} · {roles[a.role]}</option>)}
           </select></label>
           <label className="field">New role<select name="role" required defaultValue="">
             <option value="">Choose a role</option><option value="administrator">Administrator</option>
             <option value="super_admin">Super Admin</option><option value="dispatcher">Emergency operator</option>
-            <option value="disabled">Disable account</option>
+            {permissionAccount?.can_suspend && <option value="disabled">Suspend account</option>}
           </select></label>
           <label className="field">Your current password<input name="current_password" type="password" required autoComplete="current-password"/></label>
           <button className="primary" disabled={working}>Save permissions</button>

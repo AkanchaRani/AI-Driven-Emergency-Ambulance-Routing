@@ -13,7 +13,7 @@ import {AdminPermissions} from './Admin';
 import {Assistant, HelpCenter} from './Help';
 import {PlaceSearch} from './PlaceSearch';
 import {MissionRecords, PatternSummary, SeverityFields} from './IncidentRecords';
-import {GeographicCredit, HospitalDetails, HospitalDirectory} from './HospitalDirectory';
+import {GeographicCredit, HospitalDetails, HospitalDirectory, mappedServiceComparison} from './HospitalDirectory';
 import {PublicPortal, reportCategory} from './PublicPortal';
 import {PublicQueue} from './PublicQueue';
 import {DestinationChange, DestinationHistory} from './DestinationChanges';
@@ -323,6 +323,9 @@ function App({user,onSignedOut}) {
   const [analyzing,setAnalyzing] = useState(false);
   useEffect(()=>()=>analysisRequest.current?.abort(),[]);
   const [hospitalPage,setHospitalPage] = useState(0);
+  const [hospitalComparison,setHospitalComparison] = useState({point:null, requirements:[]});
+  const comparisonPoint = plan?.point?.join(',') ?? null;
+  const mappedRequirements = hospitalComparison.point===comparisonPoint ? hospitalComparison.requirements : [];
   const [area,setArea] = useState(null);
   const [searchingArea,setSearchingArea] = useState(false);
   const [loadingRoute,setLoadingRoute] = useState(false);
@@ -545,6 +548,7 @@ function App({user,onSignedOut}) {
     selectPlace({point:[lat,lng],label:'Selected map pin',source:'OpenStreetMap'});
   }
   function newIncident() {
+    setHospitalComparison({point:null,requirements:[]});
     clearDevice();
     resetAddress(n=>n+1);
     setRequestId("");
@@ -803,14 +807,26 @@ function App({user,onSignedOut}) {
                   {!plan.hospitals.length && !plan.discovery_warning && <p>No mapped hospitals returned within {plan.radius_km} km.</p>}
                   {(!plan.hospitals.length || plan.discovery_warning) && <button type="button" className="secondary" disabled={analyzing || working} onClick={()=>analyze(incidentPayload())}>Retry hospital discovery</button>}
                   {plan.hospitals.length>0 && <>
-                    <label className="field">Select Hospital<select aria-label="Select Hospital" value={hospitalId} onChange={e=>e.target.value?chooseHospital(e.target.value):setHospital("")}><option value="">Select a hospital</option>{plan.hospitals.map((h,i)=><option key={h.id} value={h.id}>{h.name}{i===0?" (Recommended)":""}</option>)}</select></label>
+                    <fieldset>
+                      <legend>Compare mapped department tags</legend>
+                      <p className="detail">Select services to compare. Tags are unverified. A missing tag leaves the service unknown.</p>
+                      <div className="page-actions">{['Emergency','ICU','Trauma'].map(service=><label key={service}>
+                        <input type="checkbox" checked={mappedRequirements.includes(service)} onChange={event=>setHospitalComparison({
+                          point:comparisonPoint,requirements:event.target.checked
+                            ? [...mappedRequirements,service] : mappedRequirements.filter(item=>item!==service)
+                        })}/> {service}
+                      </label>)}</div>
+                    </fieldset>
+                    <label className="field">Select Hospital<select aria-label="Select Hospital" value={hospitalId} onChange={e=>e.target.value?chooseHospital(e.target.value):setHospital("")}><option value="">Select a hospital</option>{plan.hospitals.map((h,i)=><option key={h.id} value={h.id}>{h.name}{i===0?" (Fastest estimate)":""}</option>)}</select></label>
                     <fieldset><legend>{plan.hospitals.length} mapped hospitals within {plan.radius_km} km</legend>
                       <div className="hospital-options" tabIndex={0} aria-label="Mapped hospital options">
                         {plan.hospitals.slice(hospitalPage*6,hospitalPage*6+6).map(h=>
                           <label className={'hospital-pick'+(hospitalId===h.id?' selected':'')} key={h.id}>
                             <input type="radio" name="destination" checked={hospitalId===h.id} onChange={()=>chooseHospital(h.id)}/>
-                            <span><strong>{h.name}{h.id===plan.hospitals[0].id?" · Recommended":""}</strong><small>{h.leg.km.toFixed(1)} km · {h.leg.road_eta ?? h.leg.eta} min
-                              {h.leg.source==='OSRM'?' by road':' · simulation fallback'}</small></span>
+                            <span><strong>{h.name}{h.id===plan.hospitals[0].id?" · Fastest estimate":""}</strong><small>{h.leg.km.toFixed(1)} km · {h.leg.road_eta ?? h.leg.eta} min
+                              {h.leg.source==='OSRM'?' by road':' · simulation fallback'}</small>
+                              {mappedRequirements.length>0 && <small>{mappedServiceComparison(h.departments,mappedRequirements)
+                                .map(({requirement,listed})=>requirement+' · '+(listed?'Mapped tag':'Unknown')).join(' / ')}</small>}</span>
                           </label>)}
                       </div>
                       {plan.hospitals.length>6 && <div className="page-actions">

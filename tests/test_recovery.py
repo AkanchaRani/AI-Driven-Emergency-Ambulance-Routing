@@ -266,9 +266,18 @@ class RecoveryTests(unittest.TestCase):
         token = self.enroll("management@example.test")
         self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 200)
         self.assertEqual(self.login("management-owner").status_code, 200)
+        def account(name):
+            return next(row for row in self.client.get("/api/admin/accounts").json() if row["username"] == name)
+
+        self.assertTrue(account("management-owner")["last_super_admin"])
+        self.assertFalse(account("management-owner")["can_suspend"])
+        self.assertTrue(account("management-test")["can_request_reset"])
+        self.assertFalse(account("management-history")["can_request_reset"])
         self.assertEqual(self.client.post(path + "/password-reset", json=proof).status_code, 200)
         self.assertEqual(self.mail.call_args.args[0], "management@example.test")
         self.assertEqual(self.client.patch(path, json={**proof, "role": "disabled"}).status_code, 204)
+        self.assertTrue(account("management-test")["can_reactivate"])
+        self.assertFalse(account("management-test")["can_request_reset"])
         with TestClient(app) as guest:
             self.assertEqual(guest.post("/api/auth/login", json={
                 "username": "management-test", "password": self.password}).status_code, 401)

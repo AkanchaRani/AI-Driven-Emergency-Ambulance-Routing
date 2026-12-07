@@ -77,9 +77,20 @@ def verify(conn, p, user, token, password, *, allow_administrator=False):
 
 @router.get("/accounts", dependencies=[Depends(super_admin)])
 def accounts():
+    from . import recovery
+
     with store.connection() as (conn, _):
-        rows = conn.execute("SELECT username, role, unit_id FROM accounts ORDER BY username").fetchall()
-        return [{"username": name, "role": role, "unit_id": unit} for name, role, unit in rows]
+        rows = conn.execute("""SELECT a.username, a.role, a.unit_id, e.verified_at IS NOT NULL,
+                                      s.previous_role IS NOT NULL
+            FROM accounts a LEFT JOIN recovery_emails e ON e.username=a.username
+            LEFT JOIN suspended_accounts s ON s.username=a.username ORDER BY a.username""").fetchall()
+        super_count = sum(role == "super_admin" for _, role, *_ in rows)
+        return [{"username": name, "role": role, "unit_id": unit,
+                 "can_suspend": role in recovery.ACTIVE and (role != "super_admin" or super_count > 1),
+                 "can_reactivate": role == "disabled" and bool(previous),
+                 "can_request_reset": role in recovery.ACTIVE and bool(verified),
+                 "last_super_admin": role == "super_admin" and super_count == 1}
+                for name, role, unit, verified, previous in rows]
 
 
 @router.get("/audit", dependencies=[Depends(super_admin)])

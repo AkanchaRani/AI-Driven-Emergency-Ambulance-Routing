@@ -28,7 +28,7 @@ After deployment, verify HTTPS, `/api/ready`, all four roles, logout, report sub
 
 ## Optional recovery email
 
-Set `RESEND_API_KEY` and `RECOVERY_FROM_EMAIL` in the backend environment. Use a Resend sending key. A sender at resend.dev is restricted to the Resend account owner's email for live tests. Use a sender on a verified domain for general delivery. The app identifies test mode without publishing the recipient address. Keep mail link tracking disabled for recovery messages. The same trusted `PULSEROUTE_PUBLIC_ORIGIN` used for hosted API writes supplies the recovery link origin. Local testing can use `http://localhost:5173`. Recovery remains unavailable without configuration.
+Use the backend email provider settings below. The same trusted `PULSEROUTE_PUBLIC_ORIGIN` used for hosted API writes supplies the recovery link origin. Local testing can use `http://localhost:5173`. Recovery requires a configured email provider.
 
 Users enroll through My Account or Profile and settings by entering their current password and confirming a link in the mailbox. Existing accounts have no recovery address until enrollment. For locked-out accounts without a verified address, contact the project owner for separate identity verification. The recovery pages cannot establish ownership from a newly supplied email.
 
@@ -46,10 +46,14 @@ If a participant has a signed-in session and knows their current password, help 
 
 For a locked-out participant, the project owner should verify their identity privately against the original demo provisioning record through an already trusted contact channel. After verification, the owner can confirm the username privately. Ask the participant to check their password manager first. An account without a verified mailbox has no self-service password reset. Escalate unresolved cases to the authorized database owner through the project's private support process. Do not enroll a substitute address, share reset links, or disclose passwords. Keep existing records and permissions intact.
 
-For delivery troubleshooting, inspect sanitized Render logs for a provider HTTP status or timeout, then check the corresponding event privately in the Resend dashboard. A generic recovery-request acknowledgment does not indicate whether an eligible address matched or whether a message was accepted.
+For an eligible existing account without a verified recovery address, the authorized database owner can run `python -m backend.owner_recovery` from the same release as the hosted backend. Verify the target using a read-only query first and set `DATABASE_URL`, the email provider settings, and the trusted public origin privately. Enter the exact existing username and the owner's privately confirmed address at the prompts. The owner opens the 15-minute, single-use link and sets their password. Successful redemption verifies the recovery address and revokes prior sessions.
+
+In User Management, a Super Admin can view aggregate email delivery diagnostics and request a password reset for an active account with a verified recovery address. For a missing message, correlate the attempt with sanitized Render errors and the transactional log for the configured provider, typically Brevo. Provider acceptance and delivery to the recipient's mail server are separate events. Ask the recipient to confirm inbox receipt.
 
 ### Brevo transport and verified public registration
 
 Set EMAIL_PROVIDER=brevo, BREVO_API_KEY, BREVO_SENDER_EMAIL and the existing PULSEROUTE_PUBLIC_ORIGIN in the backend environment. Use the verified Brevo sender address. Disable email link rewriting and click tracking for authentication messages. For Resend, set EMAIL_PROVIDER=resend with RESEND_API_KEY and RECOVERY_FROM_EMAIL.
+
+Resend's `resend.dev` test sender is restricted to the provider account owner's mailbox. Use a verified sender domain for general Resend delivery.
 
 Hosted public self-registration remains closed by default. Set PULSEROUTE_PUBLIC_SIGNUP=1 only when opening email-verified public signup is intended. Hosted staff signup requires an active registry match, verified official email and administrator approval. A public signup starts with username and email. The mailbox recipient chooses the password after following a single-use link valid for 15 minutes. Successful verification creates the account and its verified recovery address together. Existing accounts can enroll recovery addresses through account settings.
