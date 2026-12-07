@@ -1,6 +1,8 @@
 """Fictional academic staff registry and verification workflow."""
 from typing import Annotated, Literal
 
+from psycopg import IntegrityError as PostgresIntegrityError
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -75,13 +77,16 @@ def registry(_: Annotated[dict, Depends(auth.administrator)]):
 
 @router.post("/registry", status_code=201)
 def add_record(payload: RegistryRecord, user: Annotated[dict, Depends(admin.super_admin)]):
-    with store.connection() as (conn, p):
-        admin.lock(conn)
-        result = conn.execute(f"INSERT INTO staff_registry VALUES ({p},{p},{p},{p},{p},{p}) ON CONFLICT DO NOTHING",
-                              (payload.employee_id.upper(), payload.full_name, payload.organization,
-                               payload.email, payload.role, payload.status))
-        if result.rowcount != 1:
-            raise HTTPException(409, "Employee ID or official email is already registered.")
+    try:
+        with store.connection() as (conn, p):
+            admin.lock(conn)
+            result = conn.execute(f"INSERT INTO staff_registry VALUES ({p},{p},{p},{p},{p},{p}) ON CONFLICT DO NOTHING",
+                                  (payload.employee_id.upper(), payload.full_name, payload.organization,
+                                   payload.email, payload.role, payload.status))
+            if result.rowcount != 1:
+                raise HTTPException(409, "Employee ID or official email is already registered.")
+    except (store.sqlite3.IntegrityError, PostgresIntegrityError):
+        raise HTTPException(409, "The official email is already associated with another account.") from None
 
 
 @router.patch("/registry/{employee_id}", status_code=204)
@@ -140,6 +145,8 @@ def apply(payload, request, existing=None):
                     raise HTTPException(409, "This account already has an application.")
             credential = conn.execute(f"SELECT password_hash FROM accounts WHERE username={p}", (name,)).fetchone()[0]
             token = mail.issue(conn, p, "verify-staff", name, payload.email, credential)
+    except (store.sqlite3.IntegrityError, PostgresIntegrityError):
+        raise HTTPException(409, "The official email is already associated with another account.") from None
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     if not mail.send_link(payload.email, "Verify your PulseRoute academic staff application", "verify-staff", token):

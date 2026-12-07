@@ -48,10 +48,10 @@ def password_hash(password, salt):
 
 
 def normalized_username(username):
-    username = username.strip().lower()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", username):
-        raise ValueError("Use a valid username.")
-    return username
+    username = username.strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,29}", username):
+        raise ValueError("Username must be 3–30 characters, start with a letter or number, and use only letters, numbers, dots, underscores or hyphens.")
+    return username.lower()
 
 
 def validated_username(username, password):
@@ -64,7 +64,7 @@ def insert_account(conn, p, username, password, role, unit_id):
     salt = token_hex(16)
     digest = password_hash(password, salt)
     result = conn.execute(f"INSERT INTO accounts VALUES ({p}, {p}, {p}, {p}, {p}) "
-                          "ON CONFLICT (username) DO NOTHING",
+                          "ON CONFLICT DO NOTHING",
                           (username, role, salt, digest, unit_id))
     if result.rowcount != 1:
         raise ValueError("That username already exists.")

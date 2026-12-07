@@ -1,5 +1,5 @@
 import {StaffFields} from './StaffIdentity';
-import {PasswordField, RecoveryForm, StaffEmailNotice} from './AccountRecovery';
+import {EmailField, PasswordField, RecoveryForm, StaffEmailNotice} from './AccountRecovery';
 import LandingPreview from './LandingPreview';
 import './AuthExperience.css';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
@@ -39,6 +39,14 @@ export function Session({Dashboard, Portal}) {
   const [user,setUser] = useState(undefined);
   const [error,setError] = useState('');
   const [mode,setMode] = useState(currentView);
+  const [signupSentAt,setSignupSentAt] = useState(0);
+  const [clock,setClock] = useState(Date.now);
+  const cooldown = Math.max(0, Math.ceil((signupSentAt + 60000 - clock)/1000));
+  useEffect(()=>{
+    if (!signupSentAt) return;
+    const timer = setInterval(()=>setClock(Date.now()),1000);
+    return ()=>clearInterval(timer);
+  },[signupSentAt]);
   const [inlineRecovery,setInlineRecovery] = useState(null);
   const recoveryTrigger = useRef(null);
   const registration = mode==='staff-register' || mode==='public-register';
@@ -115,6 +123,12 @@ export function Session({Dashboard, Portal}) {
       if (registration) {
         const result = await api(mode==='public-register'?'/public/register':'/auth/register','POST',fields,signal);
         setNotice(result.message);
+        if (mode==='public-register') {
+          const sentAt = Date.now();
+          setSignupSentAt(sentAt);
+          setClock(sentAt);
+          return;
+        }
         window.history.replaceState(null,'','/?view=login');
         setMode('signin');
       } else {
@@ -188,16 +202,19 @@ export function Session({Dashboard, Portal}) {
           </section> : <form className="login-form" onSubmit={signIn} key={mode}>
             <span className="auth-mode-icon" aria-hidden="true"><ShieldCheck size={24}/></span>
             <h2>{mode==='public-register'?'Create public account':registration?'Request staff access':'Sign in'}</h2>
-            <p>{mode==='public-register'?'Verify your email before choosing a password. Your verified email will also be used for account recovery.':registration?'Enter the details from your staff registry record. Verify your official email, then wait for administrator approval.':'Use your PulseRoute account to open your workspace.'}</p>
+            <p>{mode==='public-register'?'Verify your email before choosing a password. The link expires in 15 minutes. Your verified email will also be used for account recovery.':registration?'Enter the details from your staff registry record. Verify your official email, then wait for administrator approval.':'Use your PulseRoute account to open your workspace.'}</p>
             {notice && <div className="success" role="status">{notice}</div>}
             {error && <div className="error" role="alert">{error}</div>}
             {registration && <StaffEmailNotice/>}
             {mode==='staff-register' && <StaffFields/>}
-            <label className="field">Username<input name="username" autoComplete="username" required maxLength={64}/></label>
+            <label className="field">Username<input name="username" autoComplete="username" required maxLength={registration?30:64}
+              minLength={registration?3:1} pattern={registration?String.raw`[A-Za-z0-9][A-Za-z0-9._\-]{2,29}`:undefined}
+              title={registration?'Use 3–30 letters, numbers, dots, underscores or hyphens. Start with a letter or number.':undefined}/></label>
+            {registration && <p className="detail">3–30 letters, numbers, dots, underscores or hyphens. Start with a letter or number.</p>}
             {mode==='public-register'
-              ? <label className="field">Email address<input type="email" name="email" autoComplete="email" maxLength={254} required/></label>
+              ? <EmailField label="Email address"/>
               : <PasswordField label="Password" name="password" autoComplete={registration?"new-password":"current-password"} minLength={registration?12:1}/>}
-            <button className="primary wide" disabled={busy}>{busy?'Please wait…':mode==='public-register'?'Send verification link':registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
+            <button className="primary wide" disabled={busy || (mode==='public-register' && cooldown>0)}>{busy?'Please wait…':mode==='public-register'?(signupSentAt ? 'Resend verification email' + (cooldown ? ' ('+cooldown+'s)' : '') : 'Send verification link'):registration?'Request access':'Sign in'}<ArrowRight size={16}/></button>
             <div className="login-links">
               {registration ? <>
                 <a href="/?view=create-account">Account options</a>

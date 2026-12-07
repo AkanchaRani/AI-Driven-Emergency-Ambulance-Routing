@@ -360,7 +360,7 @@ def map_reverse(payload: CityPoint, request: Request, response: Response):
 
 
 class Signup(recovery.EmailInput):
-    username: str = Field(min_length=1, max_length=64)
+    username: str = Field(min_length=3, max_length=30)
 
 
 @router.post("/register", status_code=201)
@@ -378,11 +378,19 @@ def register(payload: Signup, request: Request, response: Response):
     token = token_urlsafe(32)
     now = int(time())
     with store.connection() as (conn, p):
-        if conn.execute(f"SELECT 1 FROM accounts WHERE username={p}", (username,)).fetchone() or conn.execute(
-            f"SELECT 1 FROM recovery_emails WHERE email={p}", (payload.email,)
+        conn.execute("UPDATE email_ownership_lock SET id=id WHERE id=1")
+        if conn.execute(f"SELECT 1 FROM accounts WHERE lower(username)={p}", (username,)).fetchone() or conn.execute(
+            f"SELECT 1 FROM recovery_emails WHERE lower(email)={p} UNION ALL SELECT 1 FROM staff_registry WHERE lower(email)={p}", (payload.email, payload.email)
         ).fetchone():
             return result
         conn.execute(f"DELETE FROM public_signup_challenges WHERE expires<={p}", (now,))
+        existing = conn.execute(
+            f"SELECT expires FROM public_signup_challenges WHERE username={p} AND email={p} "
+            "ORDER BY expires DESC LIMIT 1", (username, payload.email)).fetchone()
+        if existing and existing[0] > now + 840:
+            return result
+        conn.execute(f"DELETE FROM public_signup_challenges WHERE username={p} AND email={p}",
+                     (username, payload.email))
         conn.execute(f"INSERT INTO public_signup_challenges VALUES ({p},{p},{p},{p})",
                      (auth.session_hash(token), username, payload.email, now + 900))
     mail.send_link(payload.email, "Verify your PulseRoute public account", "verify-registration", token)
@@ -398,6 +406,7 @@ def verify_registration(payload: recovery.Reset, request: Request, response: Res
     now = int(time())
     try:
         with store.connection() as (conn, p):
+            conn.execute("UPDATE email_ownership_lock SET id=id WHERE id=1")
             row = conn.execute(
                 f"DELETE FROM public_signup_challenges WHERE digest={p} AND expires>{p} RETURNING username,email",
                 (auth.session_hash(payload.token), now)).fetchone()

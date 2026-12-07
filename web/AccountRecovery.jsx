@@ -2,6 +2,19 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, MailCheck, UserRound} from 'lucide-react';
 import {api} from './Auth';
 
+export function EmailField({label}) {
+  function validate(event) {
+    const input = event.currentTarget;
+    const [local,domain,...extra] = input.value.trim().split('@');
+    const valid = extra.length===0 && /^[a-z0-9.!#$%&'*+/=?^_\x60{|}~-]{1,64}$/i.test(local)
+      && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..')
+      && domain?.includes('.') && domain.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part));
+    input.setCustomValidity(!input.value || valid ? '' : 'Enter a valid email address, such as name@example.com.');
+  }
+  return <label className="field">{label}<input name="email" type="email" autoComplete="email"
+    required maxLength={254} onInput={validate}/></label>;
+}
+
 export function PasswordField({label,name,autoComplete,minLength=1}) {
   const [show,setShow] = useState(false);
   return <div className="field">
@@ -105,7 +118,7 @@ export function RecoveryForm({mode='enroll',onBack}) {
     {enabled && testSender && !redeem && <TestSenderNotice/>}
     {enabled && redeem && !/^[A-Za-z0-9_-]{43}$/.test(token) && <p role="alert">Open the full link from your email.</p>}
     {enabled && (!redeem || /^[A-Za-z0-9_-]{43}$/.test(token)) && !(redeem && notice) && <form onSubmit={submit}>
-      {!redeem && <label className="field">Recovery email<input type="email" name="email" autoComplete="email" required maxLength={254}/></label>}
+      {!redeem && <EmailField label="Recovery email"/>}
       {enroll && <PasswordField label="Current password" name="current_password" autoComplete="current-password"/>}
       {needsPassword && <>
         <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12}/>

@@ -26,6 +26,9 @@ def initialize():
             username TEXT NOT NULL REFERENCES accounts(username),
             email TEXT NOT NULL, credential TEXT NOT NULL, expires BIGINT NOT NULL,
             UNIQUE (username, purpose))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS email_delivery_totals (
+            day BIGINT NOT NULL, provider TEXT NOT NULL, outcome TEXT NOT NULL, total INTEGER NOT NULL,
+            PRIMARY KEY (day, provider, outcome))""")
         conn.execute("""CREATE TABLE IF NOT EXISTS recovery_limits (
             bucket TEXT NOT NULL, slot BIGINT NOT NULL, hits INTEGER NOT NULL,
             PRIMARY KEY (bucket, slot))""")
@@ -81,6 +84,18 @@ def issue(conn, p, purpose, username, email, credential):
     return token
 
 
+def record_delivery(outcome):
+    day = int(time()) // 86400
+    try:
+        with store.connection() as (db, p):
+            db.execute(f"DELETE FROM email_delivery_totals WHERE day < {p}", (day - 7,))
+            db.execute(f"""INSERT INTO email_delivery_totals VALUES ({p},{p},{p},1)
+                ON CONFLICT(day, provider, outcome) DO UPDATE SET total=email_delivery_totals.total+1""",
+                (day, provider(), outcome))
+    except (store.sqlite3.Error, store.PostgresError):
+        log.warning("Email diagnostic counter could not be updated.")
+
+
 def send(email, subject, message):
     try:
         transport = provider()
@@ -98,13 +113,17 @@ def send(email, subject, message):
             return False
         response = httpx.post(url, headers=headers, json=payload, timeout=httpx.Timeout(8, connect=3))
         response.raise_for_status()
+        record_delivery("provider_accepted")
         return True
     except httpx.HTTPStatusError as error:
+        record_delivery(f"provider_http_{error.response.status_code}")
         log.warning("Recovery email refused by provider (HTTP %d, provider=%s, test sender=%s).",
                     error.response.status_code, transport, test_sender())
     except httpx.TimeoutException:
+        record_delivery("provider_timeout")
         log.warning("Recovery email provider timed out.")
     except httpx.HTTPError:
+        record_delivery("provider_connection_failure")
         log.warning("Recovery email provider connection failed.")
     except KeyError:
         log.warning("Recovery email configuration is incomplete.")

@@ -169,6 +169,80 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual(self.client.post("/api/recovery/password/reset", json=reset).status_code, 200)
                 self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
                 self.assertEqual(self.login(username, reset["password"]).status_code, 200)
+                from backend import admin
+                admin.bootstrap("audit-admin", self.password)
+                self.assertEqual(self.login("audit-admin").status_code, 200)
+                refusal = httpx.Response(400, request=provider.request)
+                send.return_value = refusal
+                result = self.client.post("/api/public/register", json={
+                    "email": "new-recipient@example.test", "username": "new-recipient"})
+                self.assertEqual(result.status_code, 201)
+                diagnostics = self.client.get("/api/recovery/delivery-diagnostics")
+                self.assertEqual(diagnostics.status_code, 200)
+                self.assertEqual({row["outcome"] for row in diagnostics.json()["days"]},
+                                 {"provider_accepted", "provider_http_400"})
+                self.assertNotIn("example.test", diagnostics.text)
+
+    def test_migration_refuses_legacy_conflicts_without_changing_accounts(self):
+        from backend import email_ownership
+        with store.connection() as (db, p):
+            db.execute("DROP INDEX accounts_normalized_identity")
+            auth.insert_account(db, p, "legacy", self.password, "public", None)
+            auth.insert_account(db, p, "LEGACY", self.password, "dispatcher", None)
+        with self.assertRaisesRegex(RuntimeError, "1 case-insensitive duplicate groups"):
+            email_ownership.initialize()
+        with store.connection() as (db, _):
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM accounts WHERE lower(username)='legacy'").fetchone()[0], 2)
+
+    def test_email_ownership_constraints_and_legacy_login(self):
+        from psycopg import IntegrityError as PostgreSQLIntegrityError
+        with store.connection() as (db, p):
+            auth.insert_account(db, p, "x", self.password, "public", None)
+            auth.insert_account(db, p, "staff-fixture", self.password, "dispatcher", None)
+            db.execute(f"INSERT INTO staff_registry VALUES ({p},{p},{p},{p},{p},{p})",
+                       ("STAFF-FIXTURE","Fictional Staff","Fictional Lab","staff@example.test","dispatcher","active"))
+            db.execute(f"INSERT INTO staff_verifications VALUES ({p},{p},1,0)", ("staff-fixture","STAFF-FIXTURE"))
+            db.execute(f"INSERT INTO recovery_emails VALUES ({p},{p},1)", ("staff-fixture","STAFF@example.test"))
+        self.assertEqual(self.login("x").status_code, 200)
+        with self.assertRaises((store.sqlite3.IntegrityError, PostgreSQLIntegrityError)):
+            with store.connection() as (db, p):
+                db.execute(f"INSERT INTO recovery_emails VALUES ({p},{p},1)", ("x","staff@example.test"))
+        with self.assertRaises((store.sqlite3.IntegrityError, PostgreSQLIntegrityError)):
+            with store.connection() as (db, p):
+                db.execute(f"INSERT INTO staff_registry VALUES ({p},{p},{p},{p},{p},{p})",
+                           ("OTHER","Other Staff","Fictional Lab","STAFF@example.test","crew","active"))
+        for data in (
+            {"email":"valid@example.test","username":"ab"},
+            {"email":"valid@example.test","username":"bad name"},
+            {"email":"bad..email@example.test","username":"valid-user"},
+            {"email":"bad@-example.test","username":"valid-user"},
+            {"email":"bad@"+"a"*64+".test","username":"valid-user"},
+        ):
+            self.assertIn(self.client.post("/api/public/register", json=data).status_code, (400,422))
+        self.assertEqual(self.client.get("/api/recovery/delivery-diagnostics").status_code, 403)
+
+    def test_resend_cooldown_and_simultaneous_signup(self):
+        from backend import public_portal
+        def start(_=None):
+            return self.client.post("/api/public/register", json={
+                "username":"audit-resend", "email":"audit-resend@example.test"
+            }).status_code
+        with ThreadPoolExecutor(2) as workers:
+            self.assertEqual(list(workers.map(start,range(2))), [201,201])
+        self.assertEqual(self.mail.call_count,1)
+        link = lambda: self.mail.call_args.args[2].split("#",1)[1].splitlines()[0]
+        old = link()
+        with patch.object(public_portal, "time", return_value=public_portal.time()+61):
+            self.assertEqual(start(),201)
+        self.assertEqual(self.mail.call_count,2)
+        new = link()
+        def verify(token):
+            return self.client.post("/api/public/register/verify", json={
+                "token":token,"password":self.password,"confirmation":self.password
+            }).status_code
+        self.assertEqual(verify(old),400)
+        self.assertEqual(verify(new),200)
+        self.assertEqual(verify(new),400)
 
     def test_sender_mode(self):
         self.assertEqual(self.client.get("/api/recovery/status").json(),

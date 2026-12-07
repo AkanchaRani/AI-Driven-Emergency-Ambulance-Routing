@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import admin, auth, deployment, geocode, geography, helpdesk, history, operations, public_portal, resources, store
-from . import destination_change, recovery, staff_identity
+from . import destination_change, email_ownership, recovery, staff_identity
 from .models import METRICS, SEVERITY_FIELDS, classify, predict_eta
 from .routing import (CITIES, DEFAULT_CITY, EDGES, NODES, SITES, TRAFFIC, advance_position,
                       distance, route, simulated_route)
@@ -78,6 +78,7 @@ async def lifespan(_app):
     auth.initialize()
     recovery.mail.initialize()
     staff_identity.initialize()
+    email_ownership.initialize()
     store.initialize_relationships()
     admin.initialize()
     operations.initialize()

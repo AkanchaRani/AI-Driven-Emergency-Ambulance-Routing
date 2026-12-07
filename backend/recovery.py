@@ -22,8 +22,15 @@ class EmailInput(BaseModel):
     @field_validator("email")
     @classmethod
     def normalize(cls, value):
-        value = value.strip().lower()
-        if not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+", value):
+        value = value.strip()
+        if not value.isascii():
+            raise ValueError("Enter a valid email address.")
+        value = value.lower()
+        local, _, domain = value.rpartition("@")
+        labels = domain.split(".")
+        if (local.startswith(".") or local.endswith(".") or ".." in local or any(
+            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels
+        )) or not re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+", value):
             raise ValueError("Enter a valid email address.")
         return value
 
@@ -57,6 +64,15 @@ def status(response: Response):
     response.headers["Cache-Control"] = "no-store"
     enabled = mail.configured()
     return {"enabled": enabled, "test_sender": enabled and mail.test_sender()}
+
+
+@router.get("/delivery-diagnostics")
+def diagnostics(response: Response, _: Annotated[dict, Depends(auth.administrator)]):
+    response.headers["Cache-Control"] = "no-store"
+    with store.connection() as (db, _):
+        rows = db.execute("SELECT day,provider,outcome,total FROM email_delivery_totals ORDER BY day DESC").fetchall()
+    return {"delivery_confirmation": "Check the provider's transactional log for confirmed delivery or bounce.",
+            "days": [dict(zip(("utc_day", "provider", "outcome", "count"), row)) for row in rows]}
 
 
 @router.get("/email")
@@ -94,7 +110,7 @@ def deliver(kind, email):
         with store.connection() as (conn, p):
             row = conn.execute(
                 "SELECT a.username,a.password_hash FROM recovery_emails e "
-                f"JOIN accounts a ON a.username=e.username WHERE e.email={p} "
+                f"JOIN accounts a ON a.username=e.username WHERE lower(e.email)={p} "
                 "AND a.role NOT IN ('pending','disabled','rejected')", (email,)).fetchone()
             if not row:
                 return
@@ -167,7 +183,7 @@ def reset(payload: Reset, request: Request, response: Response):
         raise HTTPException(400, "Passwords must match.")
     with store.connection() as (conn, p):
         name, email = redeem(conn, p, payload.token, "reset-password")
-        if not conn.execute(f"SELECT 1 FROM recovery_emails WHERE username={p} AND email={p}",
+        if not conn.execute(f"SELECT 1 FROM recovery_emails WHERE username={p} AND lower(email)={p}",
                             (name, email)).fetchone():
             raise HTTPException(400, "This link is invalid or expired.")
         salt = token_hex(16)

@@ -1,13 +1,13 @@
 import React, {useEffect,useState} from 'react';
 import {api} from './Auth';
-import {StaffEmailNotice} from './AccountRecovery';
+import {EmailField, StaffEmailNotice} from './AccountRecovery';
 
 export function StaffFields({role}) {
   return <>
     <label className="field">Full name<input name="full_name" required maxLength={120}/></label>
     <label className="field">Employee ID<input name="employee_id" required pattern={String.raw`[A-Za-z0-9\-]{2,40}`}/></label>
     <label className="field">Organization<input name="organization" required maxLength={120}/></label>
-    <label className="field">Official email<input name="email" type="email" required maxLength={254}/></label>
+    <EmailField label="Official email"/>
     {role ? <input type="hidden" name="role" value={role}/> : <label className="field">Requested role<select name="role"><option value="dispatcher">Emergency Operator</option><option value="crew">Ambulance Personnel</option></select></label>}
   </>;
 }
