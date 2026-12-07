@@ -177,14 +177,27 @@ def verify(payload: Challenge, request: Request):
 
 @router.post("/password/reset")
 def reset(payload: Reset, request: Request, response: Response):
+    from .owner_recovery import PURPOSE
+
     available()
     throttle(request, "redeem-peer", maximum=30)
     if payload.password != payload.confirmation:
         raise HTTPException(400, "Passwords must match.")
     with store.connection() as (conn, p):
-        name, email = redeem(conn, p, payload.token, "reset-password")
-        if not conn.execute(f"SELECT 1 FROM recovery_emails WHERE username={p} AND lower(email)={p}",
-                            (name, email)).fetchone():
+        purpose = conn.execute(f"SELECT purpose FROM email_challenges WHERE digest={p}",
+                               (auth.session_hash(payload.token),)).fetchone()
+        purpose = PURPOSE if purpose == (PURPOSE,) else "reset-password"
+        name, email = redeem(conn, p, payload.token, purpose)
+        enrolled = conn.execute(f"SELECT lower(email) FROM recovery_emails WHERE username={p}", (name,)).fetchone()
+        if purpose == PURPOSE and enrolled is None:
+            try:
+                result = conn.execute(f"INSERT INTO recovery_emails VALUES ({p},{p},{p}) ON CONFLICT DO NOTHING",
+                                      (name, email, int(time())))
+            except (store.sqlite3.IntegrityError, PostgresIntegrityError):
+                raise HTTPException(400, "This link is invalid or expired.") from None
+            if result.rowcount != 1:
+                raise HTTPException(400, "This link is invalid or expired.")
+        elif purpose == PURPOSE or enrolled != (email,):
             raise HTTPException(400, "This link is invalid or expired.")
         salt = token_hex(16)
         conn.execute(f"UPDATE accounts SET salt={p},password_hash={p} WHERE username={p}",

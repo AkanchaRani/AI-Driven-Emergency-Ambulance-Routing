@@ -251,6 +251,25 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/recovery/status").json(),
                              {"enabled": True, "test_sender": True})
 
+    def test_owner_assisted_recovery_requires_mailbox_link(self):
+        from backend import owner_recovery
+        name = "owner-recovery-fixture"
+        auth.create_account(name, self.password, "crew", "AMB-01")
+        self.assertEqual(self.login(name).status_code, 200)
+        self.assertTrue(owner_recovery.issue(name, "fixture@example.test"))
+        self.assertFalse(self.client.get("/api/recovery/email").json()["verified"])
+        token = self.mail.call_args.args[2].split("#", 1)[1].splitlines()[0]
+        password = "fictional-replacement-password"
+        payload = {"token": token, "password": password, "confirmation": password}
+        with TestClient(app) as other:
+            self.assertEqual(other.post("/api/recovery/password/reset", json=payload).status_code, 200)
+            self.assertEqual(other.post("/api/recovery/password/reset", json=payload).status_code, 400)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.login(name, password).json()["role"], "crew")
+        self.assertTrue(self.client.get("/api/recovery/email").json()["verified"])
+        with self.assertRaises(ValueError):
+            owner_recovery.issue(name, "different@example.test")
+
     def test_expiry_and_provider_failure(self):
         auth.create_account("fixture-expiry", self.password, "crew", "AMB-01")
         self.assertEqual(self.login("fixture-expiry").status_code, 200)
