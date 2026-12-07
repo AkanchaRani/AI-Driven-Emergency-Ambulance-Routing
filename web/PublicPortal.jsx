@@ -21,6 +21,32 @@ function TrackingStatus({report}) {
   </div>;
 }
 
+const privateCodePattern = /^(?:REP-[A-F0-9]{16}|PR-[2-9A-HJ-NP-Z]{6})\.[a-f0-9]{64}$/;
+const linkCode = () => {
+  const code = window.location.hash.slice(1);
+  return privateCodePattern.test(code) ? code : '';
+};
+
+function uploadReport(payload, progress) {
+  return new Promise((resolve,reject)=>{
+    const request = new XMLHttpRequest();
+    request.open('POST','/api/public/reports');
+    request.setRequestHeader('Content-Type','application/json');
+    request.responseType = 'json';
+    request.timeout = 65000;
+    request.upload.onprogress = event => {
+      if(event.lengthComputable) progress(Math.round(100*event.loaded/event.total));
+    };
+    request.onerror = request.ontimeout = ()=>reject(new Error('Upload interrupted. Retry to use the same tracking credential.'));
+    request.onload = ()=>{
+      if(request.status>=200 && request.status<300 && request.response?.id) return resolve(request.response);
+      reject(new Error(typeof request.response?.detail==='string' ? request.response.detail :
+        request.status===413 ? 'The report exceeds the upload limit.' : 'Report upload failed. Check your attachments and try again.'));
+    };
+    request.send(JSON.stringify(payload));
+  });
+}
+
 function token() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte=>byte.toString(16).padStart(2,'0')).join('');
 }
@@ -28,7 +54,10 @@ function token() {
 export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sessionNotice, view="report", onNavigate}) {
   const [assistantOpen,setAssistantOpen] = useState(false);
   const [description,setDescription]=useState('');
-  const [photo,setPhoto]=useState(null);
+  const [photos,setPhotos]=useState([]);
+  const [uploadProgress,setUploadProgress]=useState(null);
+  const replacePhotoIndex=useRef(null);
+  const processingPhotos=useRef(false);
   const [photoNote,setPhotoNote]=useState('');
   const [photoLoading,setPhotoLoading]=useState(false);
   const photoGeneration=useRef(0);
@@ -60,38 +89,75 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
   }
   async function captureCamera(){
     const video=cameraVideo.current;
-    if(!video?.videoWidth || !video.videoHeight)return;
+    if(!video?.videoWidth || !video.videoHeight || processingPhotos.current || photos.length>=5)return;
     const canvas=document.createElement('canvas');
     const ratio=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));
     canvas.width=Math.round(video.videoWidth*ratio);canvas.height=Math.round(video.videoHeight*ratio);
     canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
-    closeCamera();
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.85));
-    if(blob)await validatePhoto(new File([blob],'camera-photo.jpg',{type:'image/jpeg'}));
+    if(blob)await addPhotos([new File([blob],'camera-photo.jpg',{type:'image/jpeg'})]);
     else setPhotoNote('Unable to capture photo. Try again or choose a file.');
   }
 
   async function choosePhoto(event){
-    const file=event.target.files?.[0];event.target.value='';
-    if(!file)return;
-    closeCamera();await validatePhoto(file);
+    const files=Array.from(event.target.files || []);
+    event.target.value='';
+    if(!files.length)return;
+    closeCamera();
+    await addPhotos(files,replacePhotoIndex.current);
   }
-  async function validatePhoto(file){
-    const generation=++photoGeneration.current;setPhotoLoading(true);setPhotoNote('');
+
+  async function addPhotos(files, replacement=null){
+    if(processingPhotos.current)return;
+    if(files.length > (replacement===null ? 5-photos.length : 1)){
+      setPhotoNote(replacement===null?'You can attach up to five images.':'Choose one replacement image.');
+      return;
+    }
+    processingPhotos.current=true;
+    const generation=++photoGeneration.current;
+    setPhotoLoading(true);
+    setPhotoNote('');
+    const accepted=[];
+    const errors=[];
     try{
-      if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>2*1024*1024)throw Error('Choose a JPEG, PNG or WebP image up to 2 MB.');
-      const bytes=new Uint8Array(await file.arrayBuffer());
-      const valid=(file.type==='image/jpeg' && bytes[0]===255 && bytes[1]===216)||(file.type==='image/png' && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))||(file.type==='image/webp' && String.fromCharCode(...bytes.slice(0,4))==='RIFF' && String.fromCharCode(...bytes.slice(8,12))==='WEBP');
-      if(!valid)throw Error('The selected file is not a valid supported image.');
-      const bitmap=await createImageBitmap(file);
-      const pixels=bitmap.width*bitmap.height;bitmap.close();
-      if(pixels>12000000)throw Error('Photo must be no larger than 12 megapixels.');
-      const reader=new FileReader();const preview=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-      if(generation===photoGeneration.current)setPhoto({preview,encoded:preview.split(',')[1]});
-    }catch(err){if(generation===photoGeneration.current)setPhotoNote(err.message || 'Unable to read this image.');}
-    finally{if(generation===photoGeneration.current)setPhotoLoading(false);}
+      for(const [index,file] of files.entries()){
+        try{
+          if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>15*1024*1024){
+            throw Error('Choose a JPEG, PNG or WebP image up to 15 MB.');
+          }
+          const bitmap=await createImageBitmap(file);
+          try{
+            const canvas=document.createElement('canvas');
+            const context=canvas.getContext('2d');
+            if(!context)throw Error('Image processing is unavailable.');
+            let preview;
+            for(const [dimension,quality] of [[1600,.82],[1200,.70],[800,.62],[640,.50]]){
+              const scale=Math.min(1,dimension/Math.max(bitmap.width,bitmap.height));
+              canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+              canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+              context.fillStyle='#fff';
+              context.fillRect(0,0,canvas.width,canvas.height);
+              context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+              preview=canvas.toDataURL('image/jpeg',quality);
+              if(preview.split(',')[1]?.length<=262144)break;
+            }
+            const encoded=preview?.split(',')[1];
+            if(!encoded || encoded.length>262144)throw Error('Image could not be compressed to the upload limit.');
+            accepted.push({preview,encoded});
+          }finally{bitmap.close();}
+        }catch(error){errors.push('Image '+(index+1)+': '+(error.message || 'Unable to read this image.'));}
+      }
+      if(generation===photoGeneration.current){
+        setPhotos(current=>replacement===null?[...current,...accepted]:
+          current.map((image,index)=>index===replacement && accepted.length?accepted[0]:image));
+        setPhotoNote(errors.join(' '));
+      }
+    }finally{
+      processingPhotos.current=false;
+      if(generation===photoGeneration.current)setPhotoLoading(false);
+    }
   }
-  function removePhoto(){closeCamera();photoGeneration.current++;setPhoto(null);setPhotoLoading(false);setPhotoNote('');}
+  function clearPhotos(){closeCamera();photoGeneration.current++;setPhotos([]);setPhotoLoading(false);setPhotoNote('');}
 
   const [observations,setObservations]=useState({});
   const [suggestion,setSuggestion]=useState(null);
@@ -164,8 +230,8 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
   const capture = useRef(null);
   const geoWatch = useRef(null);
   const watchGeneration = useRef(0);
-  const [tracking,setTracking] = useState('');
-  const [activeCode,setActiveCode] = useState('');
+  const [tracking,setTracking] = useState(()=>view==='track'?linkCode():'');
+  const [activeCode,setActiveCode] = useState(()=>view==='track'?linkCode():'');
   const [trackingWarning,setTrackingWarning] = useState('');
   const [copyNote,setCopyNote] = useState('');
   const trackForm = useRef(null);
@@ -293,7 +359,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
     const patient_condition = conditionKeys.some(key=>data[key]) ?
       Object.fromEntries(conditionKeys.filter(key=>data[key]).map(key=>[key,data[key]==='not_sure'?null:data[key]==='yes'])) : null;
     conditionKeys.forEach(key=>delete data[key]);
-    const payload = {...data,latitude:point[0],longitude:point[1],patient_condition, photo_base64:photo?.encoded ?? null, confirmed_extraction:confirmed ? {...confirmed,observations:patient_condition || {}} : null,
+    const payload = {...data,latitude:point[0],longitude:point[1],patient_condition, photos_base64:photos.map(photo=>photo.encoded), confirmed_extraction:confirmed ? {...confirmed,observations:patient_condition || {}} : null,
       location_label:mappedPlace?.label || (mappedPlace?.source==='device'?'Device location (address unavailable)':landmark || 'Submitted map pin'),
       location_quality:mappedPlace?.source==='simulation' || landmark ? 'Approximate demo location' :
         mappedPlace?.source==='device' ? (Number.isFinite(pinAccuracy)?'Device location · accuracy ±'+Math.ceil(pinAccuracy)+' m':'Device location · accuracy unverified') :
@@ -303,7 +369,8 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
     const tracking_token = retry.current.token;
     setBusy(true);
     try {
-      const result = await api('/public/reports','POST',{...payload,tracking_token});
+      setUploadProgress(photos.length?0:null);
+      const result = await uploadReport({...payload,tracking_token},setUploadProgress);
       const code = result.id+'.'+tracking_token;
       setRequest({...result,code});
       setTracking(code);
@@ -315,13 +382,13 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
       setMappedPlace(null);
       setLandmark('');
       retry.current = null;
-      form.reset();removePhoto();setDescription("");setSpeechNote("");setObservations({});
+      form.reset();clearPhotos();setDescription("");setSpeechNote("");setObservations({});
       if(user) setOwned(await api('/public/my-reports'));
     } catch(err) {setError(err.message);}
-    finally {setBusy(false);}
+    finally {setBusy(false);setUploadProgress(null);}
   }
-  async function copyCode(code){
-    try {await navigator.clipboard.writeText(code);setCopyNote('Tracking code copied.');}
+  async function copyCode(code,label='Tracking code'){
+    try {await navigator.clipboard.writeText(code);setCopyNote(label+' copied.');}
     catch {setCopyNote('Select the tracking code and copy it manually.');}
   }
   function openTracking(code,report){
@@ -329,13 +396,17 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
   }
   async function track(event) {
     event.preventDefault();
-    const code = tracking.trim();
+    let code = tracking.trim();
+    try {
+      const url=new URL(code);
+      if(url.origin===window.location.origin)code=url.hash.slice(1);
+    } catch { /* A private code can be entered directly. */ }
     const [report_id,tracking_token] = code.split('.');
     setFeedback('');
     setTrackingWarning('');
     setTracked(null);
     setActiveCode('');
-    if (!/^REP-[A-F0-9]{16}\.[a-f0-9]{64}$/.test(code)) {setFeedback('Enter your full private tracking code.');return;}
+    if (!privateCodePattern.test(code)) {setFeedback('Enter your full private tracking code.');return;}
     try {
       const result=await api('/public/track','POST',{report_id,tracking_token});
       setTracked(result);
@@ -400,13 +471,24 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
             <p className="detail">For privacy, avoid personal identifiers. Speech may be processed by your browser provider.</p>
             {speechNote && <p role="status" className="detail">{speechNote}</p>}
           </div>
-          <section className="patient-fields photo-section final-photo"><div className="final-section-heading"><strong>Add photo</strong><span>Optional</span></div>
-            <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} hidden/>
-            <div className="photo-actions"><button type="button" disabled={busy || cameraOpen} onClick={openCamera}><Camera size={24}/>{photo?'Retake':'Camera'}</button><button type="button" disabled={busy} onClick={()=>galleryInput.current?.click()}><Images size={24}/>{photo?'Replace photo':'Gallery'}</button></div>
-            <p className="detail">JPEG, PNG or WebP · Up to 2 MB. Use non-graphic images without identifiable people.</p>
-            {cameraOpen && <div className="camera-preview"><video ref={cameraVideo} autoPlay muted playsInline aria-label="Camera preview" style={{width:'100%',maxHeight:350,objectFit:'contain',background:'#152c43',borderRadius:8}}/><div className="page-actions"><button type="button" className="primary" disabled={!cameraReady} onClick={captureCamera}>Capture photo</button><button type="button" className="secondary" onClick={closeCamera}>Close camera</button></div>{!cameraReady && <p role="status">Waiting for camera permission...</p>}</div>}
-            {photo && <><img src={photo.preview} alt="Selected report photo" style={{maxWidth:'100%',maxHeight:220,objectFit:'contain'}}/><button type="button" className="secondary" onClick={removePhoto}>Remove photo</button></>}
-            {photoLoading && <p role="status">Checking photo...</p>}{photoNote && <p role="alert">{photoNote}</p>}
+          <section className="patient-fields photo-section final-photo"><div className="final-section-heading"><strong>Add photos</strong><span>Optional</span></div>
+            <input ref={galleryInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} multiple hidden/>
+            <div className="photo-actions">
+              <button type="button" disabled={busy || cameraOpen || photoLoading || photos.length>=5} onClick={openCamera}><Camera size={24}/>Camera</button>
+              <button type="button" disabled={busy || photoLoading || photos.length>=5} onClick={()=>{replacePhotoIndex.current=null;galleryInput.current?.click();}}><Images size={24}/>Gallery</button>
+            </div>
+            <p className="detail">{photos.length}/5 · JPEG, PNG or WebP · Up to 15 MB each. Use non-graphic images without identifiable people.</p>
+            {cameraOpen && <div className="camera-preview"><video ref={cameraVideo} autoPlay muted playsInline aria-label="Camera preview" style={{width:'100%',maxHeight:350,objectFit:'contain',background:'#152c43',borderRadius:8}}/><div className="page-actions"><button type="button" className="primary" disabled={!cameraReady || photoLoading || photos.length>=5} onClick={captureCamera}>Capture photo</button><button type="button" className="secondary" onClick={closeCamera}>Close camera</button></div>{!cameraReady && <p role="status">Waiting for camera permission...</p>}</div>}
+            <div className="page-actions">{photos.map((photo,index)=><div key={index}>
+              <details><summary>Preview image {index+1}</summary><img src={photo.preview} alt={'Report image '+(index+1)} style={{maxWidth:'100%',maxHeight:240}}/></details>
+              <img src={photo.preview} alt={'Thumbnail '+(index+1)} width="80" height="60" style={{objectFit:'cover'}}/>
+              <div className="page-actions">
+                <button type="button" className="secondary" disabled={busy || photoLoading} onClick={()=>{replacePhotoIndex.current=index;galleryInput.current?.click();}}>Replace</button>
+                <button type="button" className="secondary" disabled={busy || photoLoading} onClick={()=>setPhotos(current=>current.filter((_,i)=>i!==index))}>Remove</button>
+              </div>
+            </div>)}</div>
+            {photoLoading && <p role="status">Preparing photos…</p>}{photoNote && <p role="alert">{photoNote}</p>}
+            {uploadProgress !== null && <label className="field">Report upload {uploadProgress}%<progress max="100" value={uploadProgress}/></label>}
           </section>
           <details className="patient-fields summary-options"><summary>English summary (optional)</summary>
             <p className="detail">Optional AI assistance sends only your description to Gemini. Use only de-identified information, without names, addresses or contact details. By choosing Generate English summary, you confirm this.</p>
@@ -444,7 +526,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
         <CheckCircle2 className="success-mark" size={48}/>
         <h2>Report Submitted Successfully</h2>
         <p>Your simulated report has been forwarded for operator review.</p>
-        <div className="tracking-code-box"><label htmlFor="success-tracking-code">Your private tracking code</label><div className="tracking-code-row"><input id="success-tracking-code" value={request.code} readOnly onFocus={event=>event.target.select()}/><button className="secondary" type="button" onClick={()=>copyCode(request.code)}><Copy size={17}/>Copy</button></div><small>Save the full code privately. You can use it at any time without signing in.</small></div>
+        <div className="tracking-code-box"><label htmlFor="success-tracking-code">Your private tracking code</label><div className="tracking-code-row"><input id="success-tracking-code" value={request.code} readOnly onFocus={event=>event.target.select()}/><button className="secondary" type="button" onClick={()=>copyCode(request.code)}><Copy size={17}/>Copy private code</button></div><div className="page-actions"><button type="button" className="secondary" onClick={()=>copyCode(request.id,'Tracking ID')}>Copy Tracking ID</button><button type="button" className="secondary" onClick={()=>copyCode(window.location.origin+'/?view=track#'+request.code,'Private tracking link')}>Copy private tracking link</button></div><small>Save the full code privately. You can use it at any time without signing in.</small></div>
         <div className="success-status"><strong>Current status</strong><span className="tag">{tracked?.id===request.id?tracked.status:request.status}</span></div>
         <button className="primary final-submit" type="button" onClick={()=>openTracking(request.code,request)}>Track My Report <ArrowRight size={18}/></button>
         <button className="link-button" type="button" onClick={()=>{setRequest(null);setCopyNote('');}}>Submit another report</button>
@@ -454,11 +536,11 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
           <div className="card-head"><div><h2>Track a report</h2><p>Enter the private code from your submission.</p></div></div>
           <form ref={trackForm} className="panel-body" onSubmit={track}>
             <label className="field">Tracking code<input required value={tracking} onChange={event=>setTracking(event.target.value)}
-              autoComplete="off" spellCheck={false} maxLength={85} placeholder="REP-…"/></label>
+              autoComplete="off" spellCheck={false} maxLength={256} placeholder="PR-… or private tracking link"/></label>
             <button className="secondary">Check status</button>
             {feedback && <p role="alert">{feedback}</p>}
             {trackingWarning && <p role="status" className="detail">{trackingWarning}</p>}
-            {tracked && <div aria-live="polite"><TrackingStatus report={tracked}/></div>}
+            {tracked && <div aria-live="polite"><TrackingStatus report={tracked}/><button type="button" className="secondary" onClick={()=>copyCode(tracked.id,'Tracking ID')}>Copy Tracking ID</button></div>}
           </form>
           {tracked && <div className="public-tracking-grid panel-body">
             <div className="public-tracking-summary"><span className="tag">Academic simulation · not live GPS</span><h2>{tracked.tracking?.mission_stage ?? tracked.status}</h2>
@@ -472,7 +554,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
         </section>}
         {view==="public-account" && <div className="portal-single card panel-body">{user?<><h2>My Account</h2><p>Signed in as {user.username}</p><RecoveryForm/><button type="button" className="secondary" onClick={()=>go("my-reports")}>My Reports</button></>:<a href="/?view=login">Sign in to access your account</a>}</div>}
         {view==="my-reports" && <div className="portal-single">{user ? <section className="card"><div className="card-head"><h2>My reports</h2></div>
-          <div className="panel-body">{owned.length ? owned.map(item=><div className="owned-report" key={item.id}><TrackingStatus report={item}/>{item.tracking_code && <div className="tracking-code-box"><label className="field">Private tracking code<input value={item.tracking_code} readOnly onFocus={e=>e.target.select()}/></label><div className="page-actions"><button type="button" className="secondary" onClick={()=>copyCode(item.tracking_code)}><Copy size={16}/>Copy</button><button type="button" className="primary" onClick={()=>openTracking(item.tracking_code,item)}>Track My Report</button></div></div>}</div>) :
+          <div className="panel-body">{owned.length ? owned.map(item=><div className="owned-report" key={item.id}><TrackingStatus report={item}/><button type="button" className="secondary" onClick={()=>copyCode(item.id,'Tracking ID')}>Copy Tracking ID</button>{item.tracking_code && <div className="tracking-code-box"><label className="field">Private tracking code<input value={item.tracking_code} readOnly onFocus={e=>e.target.select()}/></label><div className="page-actions"><button type="button" className="secondary" onClick={()=>copyCode(item.tracking_code)}><Copy size={16}/>Copy</button><button type="button" className="primary" onClick={()=>openTracking(item.tracking_code,item)}>Track My Report</button></div></div>}</div>) :
             <p>Reports submitted while signed in will appear here.</p>}{copyNote && <p role="status">{copyNote}</p>}</div></section> :
           <section className="card"><div className="card-head"><h2>Public accounts</h2></div>
             <div className="panel-body"><p>Create an account to keep reports you submit while signed in together.</p>

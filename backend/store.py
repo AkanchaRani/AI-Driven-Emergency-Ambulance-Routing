@@ -63,7 +63,7 @@ def initialize_relationships():
         relationships.initialize(conn, p)
 
 
-def write(revision, snapshot):
+def write(revision, snapshot, *, report_photos=None):
     with connection() as (conn, p):
         previous = conn.execute(f"SELECT payload FROM dispatch_state WHERE id=1 AND revision={p}",
                                 (revision,)).fetchone()
@@ -75,4 +75,9 @@ def write(revision, snapshot):
         if result.rowcount != 1:
             return False
         relationships.sync(conn, p, json.loads(previous[0]), snapshot)
+        if report_photos:
+            report_id, photos = report_photos
+            for ordinal, content in enumerate(photos):
+                conn.execute(f"INSERT INTO public_report_photos VALUES ({p},{p},{p})",
+                             (report_id, ordinal, content))
         return True

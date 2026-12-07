@@ -105,6 +105,9 @@ app.middleware("http")(deployment.guard)
 
 @app.exception_handler(RequestValidationError)
 async def validate_request(request: Request, error: RequestValidationError):
+    if request.url.path.rstrip("/") == "/api/public/reports":
+        return JSONResponse({"detail": "Check the report fields and attachment limits (five compressed images)."},
+                            status_code=422, headers={"Cache-Control": "no-store"})
     if request.url.path.startswith(("/api/auth/", "/api/recovery/", "/api/staff-identity/", "/api/public/register")):
         return JSONResponse({"detail": "Check the form fields and try again."},
                             status_code=422, headers={"Cache-Control": "no-store"})

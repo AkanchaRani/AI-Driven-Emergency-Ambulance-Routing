@@ -48,12 +48,12 @@ class StaffIdentityTests(unittest.TestCase):
             self.assertEqual(guest.post("/api/auth/register", json={**account,"username":"duplicate"}).status_code, 409)
             self.assertEqual(login(guest, "new-crew").status_code, 403)
             self.assertEqual(guest.get("/api/state").status_code, 401)
-            assignment = {"role":"crew","unit_id":"AMB-01"}
+            assignment = {"role":"crew","unit_id":"AMB-01","current_password":PASSWORD}
             self.assertEqual(self.client.patch(approve, json=assignment).status_code, 409)
             self.assertEqual(guest.post("/api/staff-identity/verify", json={"token":token}).status_code, 200)
             self.assertEqual(guest.post("/api/staff-identity/verify", json={"token":token}).status_code, 400)
             self.assertEqual(login(guest, "new-crew").status_code, 403)
-            self.assertEqual(self.client.patch(approve,json={"role":"dispatcher"}).status_code, 409)
+            self.assertEqual(self.client.patch(approve,json={"role":"dispatcher","current_password":PASSWORD}).status_code, 409)
             self.assertEqual(self.client.patch(approve,json=assignment).status_code, 204)
             self.assertEqual(login(guest, "new-crew").json()["unit_id"], "AMB-01")
             self.assertEqual(guest.get("/api/state").status_code, 200)

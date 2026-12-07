@@ -41,6 +41,7 @@ def initialize():
         conn.execute("CREATE TABLE IF NOT EXISTS login_sessions "
                      "(token_hash TEXT PRIMARY KEY, username TEXT NOT NULL "
                      "REFERENCES accounts(username), expires BIGINT NOT NULL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS deleted_usernames (username TEXT PRIMARY KEY)")
 
 def password_hash(password, salt):
     return scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**15, r=8, p=1,
@@ -68,6 +69,8 @@ def insert_account(conn, p, username, password, role, unit_id):
                           (username, role, salt, digest, unit_id))
     if result.rowcount != 1:
         raise ValueError("That username already exists.")
+    if conn.execute(f"SELECT 1 FROM deleted_usernames WHERE username={p}", (username,)).fetchone():
+        raise ValueError("That username is reserved.")
 
 
 def create_account(username, password, role, unit_id=None):
@@ -182,8 +185,12 @@ def administrator(user: Annotated[dict, Depends(current_user)]):
     return user
 
 
-class Approval(BaseModel):
+class ApprovalProof(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=256)
+
+
+class Approval(ApprovalProof):
     role: Literal["dispatcher", "crew"]
     unit_id: str | None = Field(default=None, max_length=20)
 
@@ -200,14 +207,11 @@ def pending_accounts():
     return [row[0] for row in rows]
 
 
-def decide_registration(username, role, unit_id, action, user):
+def decide_registration(username, role, unit_id, action, user, token, password):
     from . import admin, staff_identity
 
     with store.connection() as (conn, p):
-        admin.lock(conn)
-        current = conn.execute(f"SELECT role FROM accounts WHERE username = {p}", (user["username"],)).fetchone()
-        if not current or current[0] not in ("administrator", "super_admin"):
-            raise HTTPException(403, "An administrator account is required.")
+        admin.verify(conn, p, user, token, password, allow_administrator=True)
         if action == "approved":
             staff_identity.check_approval(conn, p, username, role)
         updated = conn.execute(f"UPDATE accounts SET role = {p}, unit_id = {p} "
@@ -219,19 +223,21 @@ def decide_registration(username, role, unit_id, action, user):
 
 
 @router.patch("/accounts/{username}", status_code=204)
-def approve(username: str, approval: Approval, user: Annotated[dict, Depends(administrator)]):
+def approve(username: str, approval: Approval, user: Annotated[dict, Depends(administrator)],
+            token: Annotated[str | None, Cookie(alias=COOKIE)] = None):
     unit_id = None
     if approval.role == "crew":
         units = store.read()[1]["units"]
         if approval.unit_id not in {unit["id"] for unit in units}:
             raise HTTPException(422, "Select a valid ambulance unit.")
         unit_id = approval.unit_id
-    decide_registration(username, approval.role, unit_id, "approved", user)
+    decide_registration(username, approval.role, unit_id, "approved", user, token, approval.current_password)
 
 
 @router.post("/accounts/{username}/reject", status_code=204)
-def reject(username: str, user: Annotated[dict, Depends(administrator)]):
-    decide_registration(username, "rejected", None, "rejected", user)
+def reject(username: str, proof: ApprovalProof, user: Annotated[dict, Depends(administrator)],
+           token: Annotated[str | None, Cookie(alias=COOKIE)] = None):
+    decide_registration(username, "rejected", None, "rejected", user, token, proof.current_password)
 
 
 @router.post("/password", status_code=204)

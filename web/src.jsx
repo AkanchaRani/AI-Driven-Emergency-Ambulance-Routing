@@ -956,7 +956,13 @@ function App({user,onSignedOut}) {
                     <div><dt>Contact</dt><dd>{linkedReport.contact || 'Not provided'}</dd></div>
                     {Object.entries({alert:'Patient alert',breathing_issue:'Breathing difficulty',bleeding:'Heavy bleeding',mobility:'Can move independently'}).map(([key,label])=><div key={key}><dt>{label}</dt><dd>{linkedReport.patient_condition?.[key] == null?'Not provided':linkedReport.patient_condition[key]?'Yes':'No'}</dd></div>)}</dl>
                     {Object.values(linkedReport.patient_condition ?? {}).filter(value=>value!==null).length<4 && <p className="detail">Condition not fully reported. Unreported observations remain Unknown; review before requesting an academic prediction.</p>}
-                    {linkedReport.has_photo && <div className="patient-fields"><strong>Optional report photo (simulation)</strong><img src={'/api/public/queue/'+linkedReport.id+'/photo'} alt="Submitted report attachment" style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/></div>}
+                     {linkedReport.has_photo && <div className="patient-fields"><strong>Report attachments (simulation)</strong><div className="page-actions">
+                      {Array.from({length:linkedReport.photo_count ?? 1},(_,index)=>{
+                        const source='/api/public/queue/'+linkedReport.id+'/photo?index='+index;
+                        return <a key={index} href={source} target="_blank" rel="noreferrer"><img src={source} alt={'Submitted attachment '+(index+1)} loading="lazy" style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/></a>;
+                      })}
+                    </div></div>}
+                    <button type="button" className="secondary" onClick={()=>run(()=>navigator.clipboard.writeText(linkedReport.id),'Tracking ID copied.')}>Copy Tracking ID</button>
                     {linkedReport.confirmed_extraction && <div className="patient-fields"><strong>User-confirmed AI summary</strong><p>{linkedReport.confirmed_extraction.summary}</p><p className="detail">Reported category: {linkedReport.confirmed_extraction.category || 'Unknown'}</p>{['keywords','injuries','symptoms','body_areas'].map(key=><p key={key} className="detail">{key.replaceAll('_',' ')}: {linkedReport.confirmed_extraction[key]?.length?linkedReport.confirmed_extraction[key].map(f=>f.text+' ('+f.status+')').join(', '):'Unknown'}</p>)}<p className="detail">Missing or uncertain: {linkedReport.confirmed_extraction.missing_or_uncertain?.join(', ') || 'Unknown'}</p><p className="detail">Reported observations are user-reviewed, not medically verified.</p></div>}
                     {linkedReport.corrected_point && <p className="detail">Reviewed coordinates · {linkedReport.corrected_point.join(', ')}</p>}
                     <button type="button" className="secondary" onClick={()=>setChoosingPin(!choosingPin)} aria-pressed={choosingPin}>Correct map pin</button>

@@ -30,6 +30,14 @@ def validate_configuration():
 
 async def guard(request, call_next):
     path = request.url.path.rstrip("/")
+    if request.method == "POST" and path == "/api/public/reports":
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 3_000_000:
+                return JSONResponse({"detail": "Report exceeds the upload limit."}, status_code=413)
+            body.extend(chunk)
+        # Starlette's middleware forwards the cached body to the downstream request.
+        request._body = bytes(body)
     if not enabled() or not path.startswith("/api/"):
         return await call_next(request)
 

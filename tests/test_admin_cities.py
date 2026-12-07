@@ -29,15 +29,15 @@ class AdminCityTest(unittest.TestCase):
                 self.assertEqual(login(guest, name).status_code, 403)
             self.assertEqual(guest.get("/api/auth/accounts").status_code, 401)
         rejected_path = "/api/auth/accounts/rejected-applicant/reject"
-        self.assertEqual(self.client.post(rejected_path).status_code, 403)
+        self.assertEqual(self.client.post(rejected_path, json={"current_password": PASSWORD}).status_code, 403)
         self.root()
         self.assertCountEqual(self.client.get("/api/auth/accounts").json(), applicants)
         self.assertEqual(self.client.patch("/api/auth/accounts/new-operator",
-                                          json={"role": "dispatcher"}).status_code, 204)
+                                          json={"role": "dispatcher", "current_password": PASSWORD}).status_code, 204)
         self.assertEqual(self.client.patch("/api/auth/accounts/new-crew",
-                                          json={"role": "crew", "unit_id": "MUM-02"}).status_code, 204)
-        self.assertEqual(self.client.post(rejected_path).status_code, 204)
-        self.assertEqual(self.client.post(rejected_path).status_code, 404)
+                                          json={"role": "crew", "unit_id": "MUM-02", "current_password": PASSWORD}).status_code, 204)
+        self.assertEqual(self.client.post(rejected_path, json={"current_password": PASSWORD}).status_code, 204)
+        self.assertEqual(self.client.post(rejected_path, json={"current_password": PASSWORD}).status_code, 404)
         self.assertEqual(self.client.get("/api/auth/accounts").json(), [])
         events = self.client.get("/api/admin/audit").json()
         self.assertTrue(any(e["action"] == "rejected" and e["actor"] == "owner" for e in events))
@@ -79,7 +79,7 @@ class AdminCityTest(unittest.TestCase):
             self.assertEqual(reviewer.patch("/api/auth/accounts/pendingcrew", json={
                 "role": "super_admin"}).status_code, 422)
             self.assertEqual(reviewer.patch("/api/auth/accounts/pendingcrew", json={
-                "role": "crew", "unit_id": "MUM-02"}).status_code, 204)
+                "role": "crew", "unit_id": "MUM-02", "current_password": PASSWORD}).status_code, 204)
             self.assertEqual(self.client.patch("/api/admin/accounts/reviewer", json={
                 "role": "super_admin", "current_password": PASSWORD}).status_code, 204)
             self.assertEqual(reviewer.get("/api/auth/me").status_code, 401)

@@ -251,6 +251,41 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/recovery/status").json(),
                              {"enabled": True, "test_sender": True})
 
+    def test_super_admin_lifecycle_and_deletion_protections(self):
+        from backend import admin
+        admin.bootstrap("management-owner", self.password)
+        auth.create_account("management-test", self.password, "public")
+        auth.create_account("management-history", self.password, "public")
+        revision, snapshot = store.read()
+        snapshot.setdefault("public_reports", {})["fixture-report"] = {"owner": "management-history"}
+        self.assertTrue(store.write(revision, snapshot))
+        path = "/api/admin/accounts/management-test"
+        proof = {"current_password": self.password}
+        self.assertEqual(self.login("management-test").status_code, 200)
+        self.assertEqual(self.client.get(path + "/deletion-impact").status_code, 403)
+        token = self.enroll("management@example.test")
+        self.assertEqual(self.client.post("/api/recovery/email/verify", json={"token": token}).status_code, 200)
+        self.assertEqual(self.login("management-owner").status_code, 200)
+        self.assertEqual(self.client.post(path + "/password-reset", json=proof).status_code, 200)
+        self.assertEqual(self.mail.call_args.args[0], "management@example.test")
+        self.assertEqual(self.client.patch(path, json={**proof, "role": "disabled"}).status_code, 204)
+        with TestClient(app) as guest:
+            self.assertEqual(guest.post("/api/auth/login", json={
+                "username": "management-test", "password": self.password}).status_code, 401)
+        self.assertEqual(self.client.post(path + "/reactivate", json=proof).status_code, 204)
+        self.assertEqual(self.client.post(path + "/delete", json={
+            **proof, "confirmation": "wrong"}).status_code, 400)
+        self.assertEqual(self.client.get(path + "/deletion-impact").json()["blocking"], [])
+        historical = "/api/admin/accounts/management-history"
+        self.assertIn("public reports", self.client.get(historical + "/deletion-impact").json()["blocking"])
+        self.assertEqual(self.client.post(historical + "/delete", json={
+            **proof, "confirmation": "management-history"}).status_code, 409)
+        self.assertEqual(self.client.post(path + "/delete", json={
+            **proof, "confirmation": "management-test"}).status_code, 204)
+        with self.assertRaises(ValueError):
+            auth.create_account("MANAGEMENT-TEST", self.password, "public")
+        self.assertIn("deleted", {row["action"] for row in self.client.get("/api/admin/audit").json()})
+
     def test_owner_assisted_recovery_requires_mailbox_link(self):
         from backend import owner_recovery
         name = "owner-recovery-fixture"

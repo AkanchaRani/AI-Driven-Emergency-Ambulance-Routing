@@ -8,6 +8,11 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
   const [accounts,setAccounts] = useState([]);
   const [history,setHistory] = useState([]);
   const [selected,setSelected] = useState('');
+  const [search,setSearch] = useState('');
+  const [managed,setManaged] = useState('');
+  const [impact,setImpact] = useState(null);
+  const visible = accounts.filter(account => [account.username,roles[account.role],account.unit_id]
+    .some(value=>value?.toLowerCase().includes(search.trim().toLowerCase())));
   async function load() {
     const [users,events] = await Promise.all([api('/admin/accounts'),api('/admin/audit')]);
     setAccounts(users);
@@ -28,7 +33,55 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
     },'Account permissions saved.');
   }
 
+  function manage(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const action = event.nativeEvent.submitter?.value;
+    if (!action || !managed) return;
+    const {current_password,confirmation} = Object.fromEntries(new FormData(form));
+    const path = '/admin/accounts/'+encodeURIComponent(managed);
+    const data = {current_password};
+    if (action==='delete') data.confirmation = confirmation;
+    if (action==='suspend') data.role = 'disabled';
+    run(async()=>{
+      await api(action==='suspend'?path:path+'/'+action,action==='suspend'?'PATCH':'POST',data);
+      form.reset();
+      setImpact(null);
+      await load();
+    }, action==='password-reset'?'Email provider accepted the reset request.':'Account updated.');
+  }
+
   return <>
+    <section className="card">
+      <div className="card-head"><h2>User management</h2></div>
+      <form className="panel-body" onSubmit={manage}>
+        <label className="field">Search accounts<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Username, role or unit"/></label>
+        <label className="field">Account<select value={managed} disabled={working} onChange={e=>{setManaged(e.target.value);setImpact(null);}}>
+          <option value="">Choose an account</option>
+          {visible.map(a=><option key={a.username} value={a.username}>{a.username} · {roles[a.role]}{a.unit_id?' · '+a.unit_id:''}</option>)}
+        </select></label>
+        {managed && <>
+          <label className="field">Your current password<input name="current_password" type="password" required autoComplete="current-password"/></label>
+          <div className="page-actions">
+            <button className="secondary" name="action" value="password-reset" disabled={working}>Send password reset</button>
+            {accounts.find(a=>a.username===managed)?.role==='disabled'
+              ? <button className="secondary" name="action" value="reactivate" disabled={working}>Reactivate</button>
+              : <button className="secondary" name="action" value="suspend" disabled={working || managed===username}>Suspend</button>}
+            <button type="button" className="secondary" disabled={working || managed===username} onClick={()=>run(async()=>{
+              setImpact(await api('/admin/accounts/'+encodeURIComponent(managed)+'/deletion-impact'));
+            })}>Review deletion</button>
+          </div>
+          {impact && <div className="confirm">
+            <p>{Object.entries(impact.counts).map(([label,count])=>label+' '+count).join(' · ')}</p>
+            {impact.blocking.length ? <p>Deletion blocked by {impact.blocking.join(', ')}.</p> : <>
+              <p>Deletion removes login and recovery access. The username stays reserved.</p>
+              <label className="field">Type the exact username to confirm<input name="confirmation" autoComplete="off"/></label>
+              <button className="secondary" name="action" value="delete" disabled={working}>Permanently delete account</button>
+            </>}
+          </div>}
+        </>}
+      </form>
+    </section>
     <div className="report-grid admin-permissions">
       <section className="card">
         <div className="card-head"><h2>Create privileged account</h2></div>
@@ -63,7 +116,7 @@ export function AdminPermissions({run, working, onError, username, onSignedOut})
         <thead><tr><th>Time</th><th>Actor</th><th>Account</th><th>Action</th><th>Role change</th></tr></thead>
         <tbody>{history.map((event,index)=><tr key={index}>
           <td>{new Date(event.occurred_at).toLocaleString()}</td><td>{event.actor}</td><td>{event.target}</td>
-          <td>{event.action}</td><td>{roles[event.before_role] ?? '—'} → {roles[event.after_role]}</td>
+          <td>{event.action}</td><td>{roles[event.before_role] ?? '—'} → {roles[event.after_role] ?? event.after_role}</td>
         </tr>)}</tbody>
       </table>:<p className="empty">No permission changes recorded.</p>}
     </section>

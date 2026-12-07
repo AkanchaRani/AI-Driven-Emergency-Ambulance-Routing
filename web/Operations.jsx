@@ -153,7 +153,8 @@ export function Profile({user, roleName, units, run, working, onError, onSignedO
       <div className="card-head"><h2>Pending Approvals</h2></div>
       {pending?.length ? <form className="panel-body" onSubmit={event=>{
         event.preventDefault();
-        run(async()=>{await api('/auth/accounts/'+encodeURIComponent(selected),'PATCH',approval);select('');await reload();afterDecision?.();},'Registration approved.');
+        const current_password = new FormData(event.currentTarget).get('current_password');
+        run(async()=>{await api('/auth/accounts/'+encodeURIComponent(selected),'PATCH',{...approval,current_password});select('');await reload();afterDecision?.();},'Registration approved.');
       }}>
         <label className="field">Account<select required value={selected} disabled={working} onChange={e=>{select(e.target.value);setConfirmReject(false);}}>
           <option value="">Select an account</option>{pending.map(name=><option key={name}>{name}</option>)}
@@ -164,6 +165,7 @@ export function Profile({user, roleName, units, run, working, onError, onSignedO
         {approval.role==='crew' && <label className="field">Assigned unit<select required value={approval.unit_id} onChange={e=>setApproval({...approval,unit_id:e.target.value})}>
           <option value="">Select a unit</option>{units.map(unit=><option key={unit.id} value={unit.id}>{unit.id} · {unit.city}</option>)}
         </select></label>}
+        <label className="field">Your current password<input name="current_password" type="password" required autoComplete="current-password"/></label>
         <div className="page-actions">
           <button className="primary" disabled={working || !selected || confirmReject}>Approve access</button>
           <button type="button" className="secondary" disabled={working || !selected || confirmReject}
@@ -172,13 +174,19 @@ export function Profile({user, roleName, units, run, working, onError, onSignedO
         {confirmReject && <div className="confirm">
           <span>Reject the registration for <strong>{selected}</strong>?</span>
           <button type="button" className="secondary" disabled={working} onClick={()=>setConfirmReject(false)}>Keep pending</button>
-          <button type="button" className="secondary" disabled={working} onClick={()=>run(async()=>{
-            await api('/auth/accounts/'+encodeURIComponent(selected)+'/reject','POST');
+          <button type="button" className="secondary" disabled={working} onClick={event=>{
+            const form = event.currentTarget.form;
+            const password = form.elements.current_password;
+            if (!password.reportValidity()) return;
+            const current_password = password.value;
+            run(async()=>{
+            await api('/auth/accounts/'+encodeURIComponent(selected)+'/reject','POST',{current_password});
             setConfirmReject(false);
             select('');
             await reload();
             afterDecision?.();
-          },'Registration rejected.')}>Confirm rejection</button>
+          },'Registration rejected.');
+          }}>Confirm rejection</button>
         </div>}
       </form>:<p className="empty">{pending===null?'Loading registrations…':'No pending registrations.'}</p>}
     </section>}

@@ -6,12 +6,11 @@ import base64, binascii, io
 from PIL import Image, ImageOps, UnidentifiedImageError
 from hashlib import sha256
 from hmac import compare_digest, new as hmac_new
-from secrets import token_hex, token_urlsafe
+from secrets import choice, token_hex, token_urlsafe
 from time import time
 from typing import Annotated, Literal
-from uuid import uuid4
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from psycopg import IntegrityError as PostgresIntegrityError
@@ -23,7 +22,8 @@ from .settings import street_tile_config
 
 router = APIRouter(prefix="/api/public")
 Token = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
-ReportId = Annotated[str, StringConstraints(pattern=r"^REP-[A-F0-9]{16}$")]
+REPORT_ID_PATTERN = r"(?:REP-[A-F0-9]{16}|PR-[2-9A-HJ-NP-Z]{6})"
+ReportId = Annotated[str, StringConstraints(pattern=rf"^{REPORT_ID_PATTERN}$")]
 Assistance = Literal["Medical assistance", "Road accident response", "Other assistance"]
 
 
@@ -151,14 +151,16 @@ def extract(payload: ExtractionInput, request: Request):
 
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_COMPRESSED_IMAGE = 192 * 1024
+MAX_ENCODED_IMAGE = MAX_COMPRESSED_IMAGE * 4 // 3
 
 
-def sanitize_photo(encoded):
+def sanitize_photo(encoded, maximum=MAX_IMAGE_BYTES):
     if encoded is None:
         return None
     try:
         raw = base64.b64decode(encoded, validate=True)
-        if not raw or len(raw) > MAX_IMAGE_BYTES:
+        if not raw or len(raw) > maximum:
             raise ValueError("size")
         with Image.open(io.BytesIO(raw)) as image:
             if image.format not in {"JPEG", "PNG", "WEBP"} or image.width * image.height > 12_000_000 or getattr(image, "n_frames", 1) != 1:
@@ -171,13 +173,19 @@ def sanitize_photo(encoded):
             cleaned = Image.new("RGB", image.size)
             cleaned.paste(image)
             output = io.BytesIO()
-            cleaned.save(output, format="JPEG", quality=85)
+            for dimensions, quality in ((1600, 82), (1200, 70), (800, 62), (640, 52)):
+                cleaned.thumbnail((dimensions, dimensions))
+                output.seek(0)
+                output.truncate()
+                cleaned.save(output, format="JPEG", quality=quality)
+                if output.tell() <= maximum:
+                    break
             content = output.getvalue()
-            if len(content) > MAX_IMAGE_BYTES:
+            if len(content) > maximum:
                 raise ValueError("size")
             return base64.b64encode(content).decode("ascii")
     except (ValueError, OSError, binascii.Error, Image.DecompressionBombError):
-        raise HTTPException(422, "Choose a valid JPEG, PNG or WebP photo up to 2 MB (12 megapixels).")
+        raise HTTPException(422, "Choose a valid JPEG, PNG or WebP within the compressed upload limit and 12 megapixels.")
 
 
 class Report(CityPoint):
@@ -186,6 +194,8 @@ class Report(CityPoint):
     patient_condition: PatientCondition | None = None
     confirmed_extraction: ConfirmedExtraction | None = None
     photo_base64: str | None = Field(default=None, max_length=2796204)
+    photos_base64: list[Annotated[str, StringConstraints(max_length=MAX_ENCODED_IMAGE)]] = Field(
+        default_factory=list, max_length=5)
     description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=750)]
     contact: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ""
     assistance: Assistance
@@ -206,6 +216,10 @@ class Review(BaseModel):
 
 
 def initialize():
+    with store.connection() as (conn, _):
+        conn.execute("""CREATE TABLE IF NOT EXISTS public_report_photos (
+            report_id TEXT NOT NULL, ordinal INTEGER NOT NULL, content TEXT NOT NULL,
+            PRIMARY KEY(report_id, ordinal))""")
     with store.connection() as (conn, p):
         conn.execute("CREATE TABLE IF NOT EXISTS public_limits (scope TEXT NOT NULL, bucket TEXT NOT NULL, "
                      "\"window\" BIGINT NOT NULL, hits INTEGER NOT NULL, PRIMARY KEY(scope, bucket, \"window\"))")
@@ -251,7 +265,8 @@ def dispatchable_report(snapshot, report_id, reviewed_point=None):
 
 
 def operator_view(report):
-    return {"has_photo": bool(report.get("photo")), **{key: report.get(key) for key in
+    count = report.get("photo_count", int(bool(report.get("photo"))))
+    return {"photo_count": count, "has_photo": count > 0, **{key: report.get(key) for key in
             ("id", "city", "point", "node", "description", "contact", "assistance", "status", "created_at", "events", "location_label", "location_quality", "patient_condition", "corrected_point", "confirmed_extraction")}}
 
 
@@ -379,7 +394,9 @@ def register(payload: Signup, request: Request, response: Response):
     now = int(time())
     with store.connection() as (conn, p):
         conn.execute("UPDATE email_ownership_lock SET id=id WHERE id=1")
-        if conn.execute(f"SELECT 1 FROM accounts WHERE lower(username)={p}", (username,)).fetchone() or conn.execute(
+        if conn.execute(f"SELECT 1 FROM accounts WHERE lower(username)={p} "
+                        f"UNION ALL SELECT 1 FROM deleted_usernames WHERE username={p}",
+                        (username, username)).fetchone() or conn.execute(
             f"SELECT 1 FROM recovery_emails WHERE lower(email)={p} UNION ALL SELECT 1 FROM staff_registry WHERE lower(email)={p}", (payload.email, payload.email)
         ).fetchone():
             return result
@@ -426,7 +443,11 @@ def submit(payload: Report, request: Request, response: Response,
            cookie: Annotated[str | None, Cookie(alias=auth.COOKIE)] = None):
     response.headers["Cache-Control"] = "no-store"
     bucket = limit(request, "submission", 12)
-    photo = sanitize_photo(payload.photo_base64)
+    if payload.photo_base64 is not None and payload.photos_base64:
+        raise HTTPException(422, "Use a single attachment format per report.")
+    photos = [sanitize_photo(value, MAX_COMPRESSED_IMAGE) for value in payload.photos_base64]
+    if payload.photo_base64 is not None:
+        photos.append(sanitize_photo(payload.photo_base64))
     user = auth.optional_user(cookie)
     owner = user["username"] if user and user["role"] == "public" else None
     point = [payload.latitude, payload.longitude]
@@ -449,7 +470,9 @@ def submit(payload: Report, request: Request, response: Response,
         if any(r["fingerprint"] == fingerprint and time() - r["epoch"] < 600 and
                r["status"] != "Correction requested" for r in reports.values()):
             raise HTTPException(409, "A matching report was recently submitted. Use its original tracking code.")
-        key = "REP-" + uuid4().hex[:16].upper()
+        key = "PR-" + "".join(choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(6))
+        if key in reports:
+            continue
         report = {"id": key, "city": city, "point": point, "node": node, "description": payload.description,
                   "contact": payload.contact, "assistance": payload.assistance, "status": "Pending Review",
                   "owner": owner, "token_hash": digest, "fingerprint": fingerprint, "epoch": time(),
@@ -458,8 +481,8 @@ def submit(payload: Report, request: Request, response: Response,
             report.update(location_label=payload.location_label.strip() or "Submitted map pin",
                           location_quality=payload.location_quality,
                           patient_condition=payload.patient_condition.model_dump() if payload.patient_condition else None)
-        if photo:
-            report["photo"] = photo
+        if photos:
+            report["photo_count"] = len(photos)
         if payload.confirmed_extraction:
             report["confirmed_extraction"] = {
                 **grounded_details(payload.confirmed_extraction, payload.description),
@@ -468,7 +491,7 @@ def submit(payload: Report, request: Request, response: Response,
                 "observations": payload.patient_condition.model_dump() if payload.patient_condition else PatientCondition().model_dump()}
         audit(report, "submitted", "public account" if owner else "guest")
         reports[key] = report
-        if store.write(revision, snapshot):
+        if store.write(revision, snapshot, report_photos=(key, photos) if photos else None):
             return public_view(report, snapshot)
     raise HTTPException(409, "The queue is busy. Retry with the same tracking code.")
 
@@ -504,11 +527,19 @@ def queue():
 
 
 @router.get("/queue/{report_id}/photo", dependencies=[Depends(auth.dispatcher)])
-def report_photo(report_id: ReportId):
+def report_photo(report_id: ReportId, index: Annotated[int, Query(ge=0, le=4)] = 0):
     report = store.read()[1].get("public_reports", {}).get(report_id)
-    if not report or not report.get("photo"):
+    if not report:
         raise HTTPException(404, "Photo not found.")
-    return Response(base64.b64decode(report["photo"]), media_type="image/jpeg",
+    encoded = report.get("photo") if index == 0 else None
+    if report.get("photo_count", 0) > index:
+        with store.connection() as (conn, p):
+            row = conn.execute(f"SELECT content FROM public_report_photos WHERE report_id={p} AND ordinal={p}",
+                               (report_id, index)).fetchone()
+        encoded = row[0] if row else None
+    if not encoded:
+        raise HTTPException(404, "Photo not found.")
+    return Response(base64.b64decode(encoded), media_type="image/jpeg",
                     headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 

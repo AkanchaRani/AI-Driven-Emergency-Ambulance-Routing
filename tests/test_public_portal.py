@@ -1,8 +1,11 @@
+import base64
+import io
 import os
 import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from backend import public_portal, store
 from backend.main import app
@@ -20,6 +23,50 @@ REPORT = {"city": "delhi", "latitude": POINT[0], "longitude": POINT[1],
 
 class PublicPortalTest(unittest.TestCase):
     setUp = test_operations.OperationsTest.setUp
+
+    def test_multiple_images_and_private_short_tracking(self):
+        images = []
+        for format in ("JPEG", "PNG", "WEBP"):
+            with io.BytesIO() as output:
+                Image.new("RGB", (20, 20), "teal").save(output, format=format)
+                images.append(base64.b64encode(output.getvalue()).decode())
+        with TestClient(app) as guest:
+            for invalid in ([images[0]] * 6, ["bm90IGFuIGltYWdl"], ["A" * 262145]):
+                self.assertEqual(guest.post("/api/public/reports", json={
+                    **REPORT, "photos_base64": invalid}).status_code, 422)
+            result = guest.post("/api/public/reports", json={**REPORT, "photos_base64": images})
+            self.assertEqual(result.status_code, 201, result.text)
+            report_id = result.json()["id"]
+            self.assertRegex(report_id, r"^PR-[2-9A-HJ-NP-Z]{6}$")
+            path = f"/api/public/queue/{report_id}/photo"
+            self.assertEqual(guest.get(path).status_code, 401)
+            self.assertEqual(guest.post("/api/public/track", json={"report_id": report_id}).status_code, 422)
+            self.assertEqual(guest.post("/api/public/track", json={
+                "report_id": report_id, "tracking_token": REPORT["tracking_token"]}).status_code, 200)
+            self.assertEqual(guest.post("/api/public/reports", content=b"x" * 3000001).status_code, 413)
+        for index in range(3):
+            attachment = self.client.get(path, params={"index": index})
+            self.assertEqual(attachment.status_code, 200)
+            with Image.open(io.BytesIO(attachment.content)) as cleaned:
+                self.assertEqual(cleaned.format, "JPEG")
+                self.assertFalse(cleaned.getexif())
+        self.assertEqual(self.client.get(path, params={"index": 3}).status_code, 404)
+        revision, snapshot = store.read()
+        legacy_id = "REP-" + "A" * 16
+        legacy = snapshot["public_reports"][report_id].copy()
+        legacy.pop("photo_count")
+        legacy.update(id=legacy_id, photo=images[0])
+        snapshot["public_reports"][legacy_id] = legacy
+        self.assertTrue(store.write(revision, snapshot))
+        self.assertEqual(self.client.get(f"/api/public/queue/{legacy_id}/photo").status_code, 200)
+        with TestClient(app) as guest:
+            self.assertEqual(guest.post("/api/public/track", json={
+                "report_id": legacy_id, "tracking_token": REPORT["tracking_token"]}).status_code, 200)
+            second = {**REPORT, "description": "Different fictional test report.", "tracking_token": "b" * 64}
+            with patch("backend.public_portal.choice", side_effect=list(report_id[3:] + "222222")):
+                result = guest.post("/api/public/reports", json=second)
+            self.assertEqual(result.status_code, 201)
+            self.assertEqual(result.json()["id"], "PR-222222")
 
     def test_address_report_is_reviewable_and_corrections_keep_original(self):
         point = [31.2524109, 75.6957101]

@@ -64,7 +64,7 @@ class OperationsTest(unittest.TestCase):
         from test_staff_identity import register_verified
         register_verified(self.client, "crew", "crew")
         self.assertEqual(login(self.client, "crew").status_code, 403)
-        approval = {"role": "crew", "unit_id": unit1}
+        approval = {"role": "crew", "unit_id": unit1, "current_password": PASSWORD}
         self.assertEqual(self.client.patch("/api/auth/accounts/crew", json=approval).status_code, 403)
         self.assertEqual(login(self.client, "admin").status_code, 200)
         self.assertEqual(self.client.patch("/api/auth/accounts/crew", json=approval).status_code, 204)

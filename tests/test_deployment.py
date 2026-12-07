@@ -88,11 +88,11 @@ class HostedDeploymentTest(unittest.TestCase):
             self.assertIn("Verify your official email", pending.json()["detail"])
             approval = "/api/auth/accounts/" + staff["username"]
             self.assertEqual(owner.post("/api/auth/login", json={"username": "hosted-owner", "password": PASSWORD}).status_code, 200)
-            self.assertEqual(owner.patch(approval, json={"role": "dispatcher"}).status_code, 409)
+            self.assertEqual(owner.patch(approval, json={"role": "dispatcher", "current_password": PASSWORD}).status_code, 409)
             self.assertEqual(guest.post("/api/staff-identity/verify", json={"token": send.call_args.args[-1]}).status_code, 200)
             pending = guest.post("/api/auth/login", json=staff_credentials)
             self.assertEqual(pending.status_code, 403)
             self.assertIn("awaiting administrator approval", pending.json()["detail"])
-            self.assertEqual(owner.patch(approval, json={"role": "dispatcher"}).status_code, 204)
+            self.assertEqual(owner.patch(approval, json={"role": "dispatcher", "current_password": PASSWORD}).status_code, 204)
             self.assertEqual(guest.post("/api/auth/login", json=staff_credentials).json()["role"], "dispatcher")
             self.assertEqual(guest.get("/api/auth/accounts").status_code, 403)

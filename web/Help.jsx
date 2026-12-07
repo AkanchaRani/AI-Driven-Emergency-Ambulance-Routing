@@ -97,7 +97,7 @@ export function Assistant({open,setOpen,onHelp,canDispatch,mission,onError,dock,
   const [question,setQuestion] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  const [context,setContext] = useState({});
+  const [context,setContext] = useState({selection:undefined,value:{}});
   const [configured,setConfigured] = useState(null);
   const [mode,setMode] = useState(null);
   const [large,setLarge] = useState(false);
@@ -122,11 +122,15 @@ export function Assistant({open,setOpen,onHelp,canDispatch,mission,onError,dock,
     setError('');
     setBusy(true);
     try {
-      const result = await api(guest?'/help/public/chat':'/help/chat','POST',{...(input.topic?{}:context),language,...input});
+      const selection = mission?.id;
+      const prior = !input.topic && context.selection===selection ? context.value : {};
+      const result = await api(guest?'/help/public/chat':'/help/chat','POST',{
+        ...prior, selected_incident_id:input.topic ? undefined : mission?.id, language, ...input
+      });
       if (result.incident_id || result.report_id || result.topic) {
-        setContext({context_incident_id:result.incident_id,context_report_id:result.report_id,
-          topic:result.topic,turn:result.turn,previous_language:result.language});
-      }
+        setContext({selection,value:{context_incident_id:result.incident_id,context_report_id:result.report_id,
+          topic:result.topic,turn:result.turn,previous_language:result.language}});
+      } else setContext({selection,value:{}});
       if (result.source==='gemini') setMode('gemini');
       else if (result.fallback_reason) setMode('offline');
       setMessages(previous=>[...previous,{type:'assistant',text:result.answer,

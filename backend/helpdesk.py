@@ -13,7 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import auth, operations, public_portal, store
+from . import auth, operations, store
+from .public_portal import REPORT_ID_PATTERN
 from .project_knowledge import GUIDES, SOURCES, FOLLOW_STEPS
 
 logger = logging.getLogger("uvicorn.error")
@@ -127,38 +128,83 @@ class Chat(BaseModel):
     previous_language: Literal["en", "hi"] | None = None
     context_incident_id: str | None = Field(default=None, pattern=r"^INC-[0-9A-F]{6}$")
 
-    context_report_id: str | None = Field(default=None, pattern=r"^REP-[0-9A-F]{16}$")
+    selected_incident_id: str | None = Field(default=None, pattern=r"^INC-[0-9A-F]{6}$")
+    context_report_id: str | None = Field(default=None, pattern=rf"^{REPORT_ID_PATTERN}$")
 
 
-def incident_explanation(incident_id, user, hindi, follow=False, recommendation=False):
-    if user["role"] == "public":
-        raise HTTPException(404, "Incident not found.")
-    mission = next((m for m in operations.visible_missions(store.read()[1], user) if m["id"] == incident_id), None)
-    if not mission:
-        raise HTTPException(404, "Incident not found.")
-    if recommendation:
-        rules = {guide[0]: guide for guide in GUIDES}
-        language_index = 4 if hindi else 3
-        # Only offer verified project criteria, never reconstruct a past ranking.
-        summary = ("Is incident ki original ranking aur operator ka reason available nahi hai."
-                   if hindi else "The original rankings and the operator’s selection reasons are unavailable for this incident.")
-        return " ".join((summary, rules["unit-choice"][language_index], rules["hospital-choice"][language_index]))
-    if follow:
-        status = mission["status"]
-        steps = {
-            "En route to scene": ("The simulated unit is heading to the scene. After pickup, tracking switches to the hospital leg.",
-                                  "Unit scene ki taraf ja rahi hai. Pickup ke baad hospital leg ka status dikhega."),
-            "En route to hospital": ("The hospital leg is active. The incident closes after the simulated hospital arrival.",
-                                     "Hospital leg active hai. Simulated hospital arrival ke baad dispatch band ho jayega."),
-        }
-        options = steps.get(status, ("The simulated dispatch is closed. Its status stays in Incident history.",
-                                     "Simulated dispatch band hai. Status Incident history mein milega."))
-        return options[int(hindi)]
-    leg = mission["leg"]
-    eta = leg["eta"]
-    if hindi:
-        return f"Simulated incident {incident_id}: {mission['status']}. Current leg ETA {eta} min hai. Route source: {leg['source']}."
-    return f"Simulated incident {incident_id}: {mission['status']}. Current leg ETA is {eta} minutes. Route source: {leg['source']}."
+# These are application stages, independent of the wording used by the assistant.
+STAGES = {
+    "Pending acceptance": ("असाइनमेंट स्वीकार होना बाकी है", "Assignment accept hona baaki hai"),
+    "Accepted": ("असाइनमेंट स्वीकार है; यात्रा शुरू होना बाकी है", "Assignment accepted; journey start hona baaki hai"),
+    "En route to scene": ("घटनास्थल की ओर", "Scene ki taraf"),
+    "At pickup": ("पिकअप स्थान पर; पुष्टि बाकी है", "Pickup location par; confirmation baaki hai"),
+    "Pickup Confirmed": ("पिकअप की पुष्टि हो गई", "Pickup confirm ho gaya"),
+    "En route to hospital": ("अस्पताल की ओर", "Hospital ki taraf"),
+    "At hospital": ("अस्पताल पर; आगमन की पुष्टि बाकी है", "Hospital par; arrival confirmation baaki hai"),
+    "Arrival Confirmed": ("आगमन की पुष्टि हो गई", "Arrival confirm ho gaya"),
+    "Completed": ("पूरा हुआ", "Complete ho gaya"),
+    "Cancelled": ("रद्द हुआ", "Cancel ho gaya"),
+    "Pending Review": ("समीक्षा बाकी है", "Review baaki hai"),
+    "Verified": ("रिपोर्ट सत्यापित है", "Report verify ho gayi"),
+    "Rejected": ("रिपोर्ट अस्वीकार हुई", "Report reject ho gayi"),
+}
+NEXT = {
+    "Pending acceptance": ("Assigned personnel must accept the assignment.", "असाइनमेंट स्वीकार करना है।", "Assigned crew ko assignment accept karna hai."),
+    "Accepted": ("Assigned personnel can start the simulated pickup journey.", "निर्धारित कर्मी सिमुलेटेड पिकअप यात्रा शुरू कर सकते हैं।", "Assigned crew simulated pickup journey start kar sakti hai."),
+    "En route to scene": ("At pickup, movement stops for personnel confirmation.", "पिकअप स्थान पर सिमुलेशन पुष्टि के लिए रुकेगा।", "Pickup par simulation confirmation ke liye rukega."),
+    "At pickup": ("Assigned personnel must confirm pickup.", "निर्धारित कर्मियों को पिकअप की पुष्टि करनी है।", "Assigned crew ko pickup confirm karna hai."),
+    "Pickup Confirmed": ("Assigned personnel can start the hospital journey.", "निर्धारित कर्मी अस्पताल की यात्रा शुरू कर सकते हैं।", "Assigned crew hospital journey start kar sakti hai."),
+    "En route to hospital": ("At the hospital, movement stops for arrival confirmation.", "अस्पताल पर सिमुलेशन आगमन की पुष्टि के लिए रुकेगा।", "Hospital par simulation arrival confirmation ke liye rukega."),
+    "At hospital": ("Assigned personnel must confirm arrival.", "निर्धारित कर्मियों को आगमन की पुष्टि करनी है।", "Assigned crew ko arrival confirm karna hai."),
+    "Arrival Confirmed": ("Assigned personnel must explicitly complete the mission.", "निर्धारित कर्मियों को मिशन पूरा करना है।", "Assigned crew ko mission complete karna hai."),
+}
+MOVING = {"En route to scene", "En route to hospital"}
+CLOSED = {"Completed", "Cancelled"}
+
+
+def unit_availability(snapshot, unit_id):
+    unit = next((u for u in snapshot.get("units", []) if u["id"] == unit_id), None)
+    if any(m["unit"]["id"] == unit_id and m["status"] not in CLOSED for m in snapshot["missions"]):
+        return ("Reserved", "आरक्षित", "Reserved")
+    if unit is None:
+        return ("Unavailable", "जानकारी उपलब्ध नहीं है", "Jankari available nahi hai")
+    if not unit.get("in_service", True):
+        return ("Out of service", "सेवा में नहीं", "Service mein nahi hai")
+    return ("Available", "उपलब्ध", "Available")
+
+
+def record_answer(status, snapshot, language_index, mission=None, follow=False, public=False):
+    def local(en, hi, mixed):
+        return (en, hi, mixed)[language_index]
+
+    translations = STAGES.get(status)
+    label = (status, *translations)[language_index] if translations else status
+    answer = [local(f"Current simulated status: {label}.", f"वर्तमान सिमुलेटेड स्थिति: {label}।",
+                    f"Current simulated status: {label}.")]
+    if mission:
+        hospital = (mission.get("hospital") or {}).get("name")
+        if hospital:
+            answer.append(local(f"Simulated hospital destination: {hospital}.",
+                                f"सिमुलेटेड गंतव्य अस्पताल: {hospital}।", f"Simulated hospital destination: {hospital}."))
+            answer.append(local("Treatment availability is unverified.", "उपचार उपलब्धता सत्यापित नहीं है।",
+                                "Treatment availability verify nahi hui hai."))
+        unit_id = (mission.get("unit") or {}).get("id")
+        if unit_id and not public:
+            availability = unit_availability(snapshot, unit_id)[language_index]
+            answer.append(local(f"Simulated ambulance {unit_id}: {availability}.",
+                                f"सिमुलेटेड एम्बुलेंस {unit_id}: {availability}।",
+                                f"Simulated ambulance {unit_id}: {availability}."))
+        eta = (mission.get("leg") or {}).get("eta")
+        if isinstance(eta, (int, float)) and not isinstance(eta, bool) and 0 <= eta < float("inf") and status in MOVING:
+            target = local("pickup", "पिकअप", "pickup") if status == "En route to scene" else local("hospital", "अस्पताल", "hospital")
+            answer.append(local(f"Simulated ETA to {target}: {eta:g} minutes.", f"{target} तक सिमुलेटेड अनुमान: {eta:g} मिनट।",
+                                f"{target} tak simulated ETA: {eta:g} min."))
+        else:
+            answer.append(local("Current travel ETA is unavailable.", "यात्रा का वर्तमान अनुमान उपलब्ध नहीं है।",
+                                "Current travel ETA available nahi hai."))
+    if follow and status in NEXT:
+        answer.append(NEXT[status][language_index])
+    return " ".join(answer)
 
 
 def gemini(article, role, hindi, guidance=None, previous=None, devanagari=False):
@@ -217,22 +263,22 @@ DETAILS = {
          "City badalne ke baad nayi recommendation banayein. Map aur resources us city ke hain."),
     ),
     "dispatch": (
-        ("After entering the incident, click Analyze incident. Check the pickup ETA, unit availability, and hospital suitability before selecting resources.",
-         "Details bharne ke baad Analyze incident par click karein. Unit ki availability, pickup ETA aur hospital suitability check karein."),
+        ("After entering the incident, click Analyze incident. Check the pickup ETA, simulated unit availability, and the mapped destination before selecting resources.",
+         "Details bharne ke baad Analyze incident par click karein. Simulated unit ki availability, pickup ETA aur mapped destination check karein."),
         ("After reviewing both recommendations, an operator can confirm the dispatch. Use Track dispatch to follow the simulated trip or recalculate its route.",
          "Dono recommendations check karke operator dispatch confirm kar sakta hai. Simulated trip ke liye Track dispatch kholein."),
     ),
     "maps": (
-        ("During pickup, the ETA counts remaining travel time to the scene. At the scene, the next leg starts with a new hospital ETA.",
-         "Pickup ke dauran ETA scene tak ka samay hai. Scene par pahunchne ke baad hospital ke liye naya ETA dikhega."),
+        ("During pickup, the ETA counts remaining travel time to the scene. At the scene, personnel confirm pickup and explicitly start the hospital leg.",
+         "Pickup ke dauran ETA scene tak ka samay hai. Scene par crew pickup confirm karti hai aur hospital journey alag se start karti hai."),
         ("After a traffic change, recalculate the route before comparing ETAs. The distance and ETA can change together, and position movement is simulated.",
          "Traffic badle to Recalculate route karein. Distance aur ETA dono badal sakte hain. Gaadi ki movement simulated hai."),
     ),
     "fleet": (
         ("Check the city and availability first. A unit on an active dispatch stays unavailable until it completes or cancels.",
          "Pehle city aur availability check karein. Active dispatch ki unit complete ya cancel hone tak available nahi hoti."),
-        ("Hospital capacity and facilities affect recommendations. If the inventory changed, refresh the dashboard and analyze again.",
-         "Hospital ki capacity aur facilities recommendation par asar karti hain. Inventory badli ho to refresh karke dobara analyze karein."),
+        ("Capacity and facilities apply only to fictional hospital inventory. Mapped hospitals do not provide verified treatment availability.",
+         "Capacity aur facilities sirf fictional inventory ke liye hain. Mapped hospitals ki treatment availability verify nahi hui hai."),
     ),
     "security": (
         ("Once an administrator approves your staff request, sign in using the same username and password. Your assigned role opens the appropriate workspace.",
@@ -271,14 +317,15 @@ def assistant_status(_: Annotated[dict, Depends(auth.current_user)]):
     return {"configured": bool(os.getenv("GEMINI_API_KEY"))}
 
 
-def report_status(report_id, user, hindi):
+def report_status(report_id, user, language_index, follow):
     snapshot = store.read()[1]
     report = snapshot.get("public_reports", {}).get(report_id)
-    if user["role"] != "public" or not report or report["owner"] != user["username"]:
+    if user["role"] != "public" or not report or report.get("owner") != user["username"]:
         raise HTTPException(404, "Report not found.")
-    status = public_portal.public_view(report, snapshot)["status"]
-    return (f"Simulated report status: {status}. My reports mein ETA nahi dikhaya jata."
-            if hindi else f"Simulated report status: {status}. My reports does not publish an ETA.")
+    mission = next((m for m in snapshot["missions"]
+                    if m["id"] == report.get("mission_id") and m.get("report_id") == report_id), None)
+    return record_answer(mission["status"] if mission else report["status"],
+                         snapshot, language_index, mission, follow, public=True)
 
 
 def retrieve(question, choices):
@@ -314,17 +361,12 @@ def chat_answer(payload: Chat, user: dict, guest=False):
     follow = bool(FOLLOW_UP.search(question)) and payload.turn is not None
     hindi = payload.language == "hi" or (payload.language == "auto" and (
         bool(re.search(r"[\u0900-\u097f]|\b(kaise|kya|mera|batao|karun|hain?|karo|kahan|aur|phir|fir)\b", question))
-        or (follow and payload.previous_language == "hi")))
+        or ((follow or bool(payload.context_incident_id or payload.context_report_id)) and payload.previous_language == "hi")))
     language = "hi" if hindi else "en"
+    language_index = (1 if devanagari else 2) if hindi else 0
     role = user["role"]
     choices = ([] if role == "public" else guides_for(user)) + [g for g in GUIDES if role in g[6]]
     recognized = retrieve(question, choices)
-
-    if re.search(r"\b(real[- ]?(?:time|world)|right now|currently available|actual response time|live gps)\b", question):
-        answer = ("PulseRoute has only simulated position, capacity and ETA data."
-                  if not hindi else "PulseRoute mein position, capacity aur ETA sirf simulated hain.")
-        return {"answer": answer, "source": "help", "language": language,
-                "source_label": "Verified application configuration"}
 
     if role != "public" and re.search(r"\b(?:osrm|geocoder)\b", question) and re.search(
             r"\b(?:configured|enabled|configuration)\b", question):
@@ -336,22 +378,60 @@ def chat_answer(payload: Chat, user: dict, guest=False):
                 "source_label": "Verified application configuration"}
 
     incident_ref = re.search(r"\bINC-[0-9A-F]{6}\b", payload.question, re.I)
-    report_ref = re.search(r"\bREP-[0-9A-F]{16}\b", payload.question, re.I)
-    incident_id = payload.incident_id or (incident_ref.group().upper() if incident_ref else None)
+    report_ref = re.search(rf"\b{REPORT_ID_PATTERN}\b", payload.question, re.I)
+    incident_id = incident_ref.group().upper() if incident_ref else None
     report_id = report_ref.group().upper() if report_ref else None
-    if not (incident_id or report_id) and (follow or re.search(
-            r"\b(its|remaining|current eta|this incident|this report|why was)\b", question)):
-        incident_id, report_id = payload.context_incident_id, payload.context_report_id
-    if guest and (incident_id or report_id or payload.context_incident_id or payload.context_report_id):
+    if not (incident_id or report_id):
+        incident_id = payload.incident_id
+    eta_definition = re.search(r"\beta kya hai\b|\bwhat does eta mean\b", question)
+    generic_question = re.search(
+        r"\b(?:what does|what is an?|how (?:do|does|is|to)|kaise|kya hai eta|eta kya hai)\b", question
+    ) and not re.search(r"\b(my|this|its|now|current|currently|remaining|kitna|kitni|ab|mera|meri)\b", question)
+    fact_question = bool(re.search(
+        r"\b(status|destination|remaining|eta|availability|available|which hospital|kitna|kitni|"
+        r"kahan|kahaan|kaunse|kaunsa|pahuncha|pahunchi|pahunchne|how long|how much time|my ambulance|arrival time)\b|स्थिति|गंतव्य|कहाँ|कहां|कितना|कितनी|उपलब्ध|समय|पहुंच|किस अस्पताल",
+        question,
+    ) or re.search(r"\bwhere (?:is|are) (?:it|the ambulance|my ambulance)\b", question)) and not (eta_definition or generic_question)
+    if not (incident_id or report_id) and (fact_question or (follow and not payload.topic)):
+        incident_id = payload.selected_incident_id or payload.context_incident_id
+        report_id = None if incident_id else payload.context_report_id
+    if guest and (incident_id or report_id or payload.selected_incident_id or payload.context_incident_id or payload.context_report_id):
         raise HTTPException(404, "Private records are unavailable in public help. Use Track a report privately.")
     if incident_id:
-        recommendation = bool(re.search(r"\b(recommend\w*|rank\w*|chosen|choose)\b", question))
-        return {"answer": incident_explanation(incident_id, user, hindi, follow and not recommendation, recommendation),
-                "source": "incident", "source_label": "Authorized incident data" + (" · Recommendation API" if recommendation else ""),
+        if role == "public":
+            raise HTTPException(404, "Incident not found.")
+        snapshot = store.read()[1]
+        mission = next((m for m in operations.visible_missions(snapshot, user) if m["id"] == incident_id), None)
+        if not mission:
+            raise HTTPException(404, "Incident not found.")
+        return {"answer": record_answer(mission["status"], snapshot, language_index, mission, follow),
+                "source": "incident", "source_label": "Authorized incident data",
                 "incident_id": incident_id, "turn": 0, "language": language}
     if report_id:
-        return {"answer": report_status(report_id, user, hindi), "source": "report",
+        return {"answer": report_status(report_id, user, language_index, follow), "source": "report",
                 "source_label": "Authorized public report data", "report_id": report_id, "turn": 0, "language": language}
+
+    if re.search(r"\b(real[- ]?(?:time|world)|actual response time|live gps)\b", question):
+        answer = ("PulseRoute has only simulated position, capacity and ETA data."
+                  if not hindi else "PulseRoute mein position, capacity aur ETA sirf simulated hain.")
+        return {"answer": answer, "source": "help", "language": language,
+                "source_label": "Verified application configuration"}
+
+    if fact_question:
+        if role == "crew" and user.get("unit_id") and re.search(r"availab|उपलब्ध", question):
+            state = unit_availability(store.read()[1], user["unit_id"])[language_index]
+            return {"answer": f"{('Simulated ambulance', 'सिमुलेटेड एम्बुलेंस', 'Simulated ambulance')[language_index]} {user['unit_id']}: {state}.",
+                    "source": "incident", "source_label": "Authorized fleet data", "language": language}
+        guidance = {
+            "public": ("Open My Reports and reference your report ID, or use private Track Report.",
+                       "मेरी रिपोर्ट में अपनी रिपोर्ट आईडी देखें, या निजी ट्रैकिंग का उपयोग करें।",
+                       "My Reports mein apni report ID dekhein, ya private Track Report use karein."),
+            "staff": ("Select a dispatch or include its incident ID to check the current simulated record.",
+                      "वर्तमान सिमुलेटेड जानकारी देखने के लिए डिस्पैच चुनें या घटना आईडी दें।",
+                      "Current simulated record ke liye dispatch select karein ya incident ID dein."),
+        }
+        answer = guidance["public" if role == "public" else "staff"][language_index]
+        return {"answer": answer, "source": "help", "language": language}
 
     contextual = next((a for a in choices if a[0] == payload.topic), None)
     continuing = follow and contextual is not None and (not recognized or recognized[0] == contextual[0])
