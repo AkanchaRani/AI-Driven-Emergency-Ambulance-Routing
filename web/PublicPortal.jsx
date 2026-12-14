@@ -437,7 +437,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
     </section>
     {view==="report" && !request && <div className="public-grid portal-report-grid">
       <section className="card">
-        <div className="card-head"><div><h2>Report an emergency</h2><p>Submit a simulated incident for operator review.</p></div></div>
+        <div className="card-head"><div><h2>Report an emergency</h2><p>Submit a simulated incident for operator review. No account required.</p></div></div>
         <form className="panel-body" onSubmit={submit}>
           {error && <p className="error" role="alert">{error}</p>}
           <label className="field">Map shortcuts<select value={city} disabled={!cities || locating || busy}
@@ -526,6 +526,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
         <CheckCircle2 className="success-mark" size={48}/>
         <h2>Report Submitted Successfully</h2>
         <p>Your simulated report has been forwarded for operator review.</p>
+        <p>Tracking ID <strong>{request.id}</strong></p>
         <div className="tracking-code-box"><label htmlFor="success-tracking-code">Your private tracking code</label><div className="tracking-code-row"><input id="success-tracking-code" value={request.code} readOnly onFocus={event=>event.target.select()}/><button className="secondary" type="button" onClick={()=>copyCode(request.code)}><Copy size={17}/>Copy private code</button></div><div className="page-actions"><button type="button" className="secondary" onClick={()=>copyCode(request.id,'Tracking ID')}>Copy Tracking ID</button><button type="button" className="secondary" onClick={()=>copyCode(window.location.origin+'/?view=track#'+request.code,'Private tracking link')}>Copy private tracking link</button></div><small>Save the full code privately. You can use it at any time without signing in.</small></div>
         <div className="success-status"><strong>Current status</strong><span className="tag">{tracked?.id===request.id?tracked.status:request.status}</span></div>
         <button className="primary final-submit" type="button" onClick={()=>openTracking(request.code,request)}>Track My Report <ArrowRight size={18}/></button>

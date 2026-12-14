@@ -30,7 +30,7 @@ class HostedDeploymentTest(unittest.TestCase):
         creds = {"username": "operator", "password": "operations-test-password"}
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/auth/login", json=creds).status_code, 403)
-        for path in ("/api/public/register", "/api/public/register/verify", "/api/public/reports", "/api/public/extract"):
+        for path in ("/api/public/register", "/api/public/register/verify", "/api/public/extract"):
             self.assertEqual(self.client.post(path, headers=origin, json={}).status_code, 403)
         logged_in = self.client.post("/api/auth/login", headers=origin, json=creds)
         self.assertEqual(logged_in.status_code, 200)
@@ -41,6 +41,27 @@ class HostedDeploymentTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/auth/accounts", cookies=logged_in.cookies).status_code, 401)
         with patch("backend.public_portal.limit", side_effect=deployment.HTTPException(429, "Limited")):
             self.assertEqual(self.client.post("/api/auth/login", headers=origin, json=creds).status_code, 429)
+
+    def test_hosted_guest_report_and_private_tracking(self):
+        from test_public_portal import REPORT
+        origin = "https://demo.example.test"
+        env = {"PULSEROUTE_HOSTED_DEMO": "1", "PULSEROUTE_PUBLIC_ORIGIN": origin,
+               "PULSEROUTE_SECURE_COOKIE": "1"}
+        with patch.dict("os.environ", env):
+            guest = TestClient(app, base_url=origin, headers={"Origin": origin})
+            self.addCleanup(guest.close)
+            self.assertEqual(guest.post("/api/public/reports", json=REPORT, headers={"Origin": "https://other.example.test"}).status_code, 403)
+            result = guest.post("/api/public/reports", json=REPORT)
+            self.assertEqual(result.status_code, 201, result.text)
+            report_id = result.json()["id"]
+            self.assertRegex(report_id, r"^PR-[2-9A-HJ-NP-Z]{6}$")
+            self.assertEqual(guest.post("/api/public/track", json={"report_id": report_id,
+                "tracking_token": REPORT["tracking_token"]}).status_code, 200)
+            self.assertEqual(guest.post("/api/public/track", json={"report_id": report_id,
+                "tracking_token": "b" * 64}).status_code, 404)
+            self.assertEqual(guest.get("/api/public/queue").status_code, 401)
+            self.assertEqual(guest.post("/api/auth/login", json={"username": "operator", "password": PASSWORD}).status_code, 200)
+            self.assertEqual(guest.post("/api/public/reports", json=REPORT).status_code, 403)
 
     @patch.dict("os.environ", {"PULSEROUTE_HOSTED_DEMO": "1", "PULSEROUTE_SECURE_COOKIE": "1",
                               "PULSEROUTE_PUBLIC_ORIGIN": "https://demo.example.test"})

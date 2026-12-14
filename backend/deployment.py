@@ -49,7 +49,7 @@ async def guard(request, call_next):
             return JSONResponse({"detail": "Public registration is currently closed. Contact the project administrator for access."}, status_code=403)
         if path in {"/api/public/reports", "/api/public/extract", "/api/help/public/chat"}:
             user = await run_in_threadpool(auth.optional_user, request.cookies.get(auth.COOKIE))
-            if not user or user["role"] != "public":
+            if (user and user["role"] != "public") or (not user and path != "/api/public/reports"):
                 return JSONResponse({"detail": "Sign in with your public account to continue."}, status_code=403)
         if path == "/api/auth/login":
             try:
