@@ -41,6 +41,8 @@ class ExtractionTest(unittest.TestCase):
             result = guest.post('/api/public/extract', json=data)
             self.assertEqual(result.status_code, 200)
             self.assertTrue(result.json()['available'])
+            schema = post.call_args.kwargs['json']['generationConfig']['responseJsonSchema']
+            self.assertIn('observations', schema['properties'])
             self.assertEqual(guest.post('/api/public/extract', json=data,
                 headers={'Origin': 'https://other.example.test'}).status_code, 403)
             self.assertEqual(guest.post('/api/public/extract', json={**data,

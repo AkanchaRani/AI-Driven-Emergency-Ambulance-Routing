@@ -128,7 +128,7 @@ def extract(payload: ExtractionInput, request: Request):
     try:
         response = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": key}, json={"contents":[{"parts":[{"text":prompt}]}],
-            "generationConfig":{"responseMimeType":"application/json","maxOutputTokens":1200}},
+            "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":ExtractionResult.model_json_schema(),"maxOutputTokens":1200}},
             timeout=httpx.Timeout(8, connect=3))
         response.raise_for_status()
         parts = response.json()["candidates"][0]["content"]["parts"]
