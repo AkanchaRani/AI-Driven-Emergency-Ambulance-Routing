@@ -30,7 +30,7 @@ class HostedDeploymentTest(unittest.TestCase):
         creds = {"username": "operator", "password": "operations-test-password"}
         self.client.cookies.clear()
         self.assertEqual(self.client.post("/api/auth/login", json=creds).status_code, 403)
-        for path in ("/api/public/register", "/api/public/register/verify", "/api/public/extract"):
+        for path in ("/api/public/register", "/api/public/register/verify", "/api/help/public/chat"):
             self.assertEqual(self.client.post(path, headers=origin, json={}).status_code, 403)
         logged_in = self.client.post("/api/auth/login", headers=origin, json=creds)
         self.assertEqual(logged_in.status_code, 200)

@@ -26,3 +26,24 @@ class ExtractionTest(unittest.TestCase):
             self.assertFalse(item["patient_condition"]["alert"])
             self.assertFalse(item["confirmed_extraction"]["observations"]["alert"])
             self.assertEqual(guest.get("/api/public/queue").status_code,401)
+
+    def test_hosted_guest_extraction(self):
+        origin = 'https://demo.example.test'
+        data = {'description': 'Fictional person is alert.', 'fictional_confirmation': True}
+        env = {'PULSEROUTE_HOSTED_DEMO': '1', 'PULSEROUTE_PUBLIC_ORIGIN': origin,
+               'GEMINI_API_KEY': 'fixture', 'GEMINI_MODEL': 'fixture'}
+        guest = TestClient(app, base_url=origin, headers={'Origin': origin})
+        self.addCleanup(guest.close)
+        with patch.dict(os.environ, env), patch('backend.public_portal.httpx.post') as post:
+            post.return_value = httpx.Response(200, request=httpx.Request('POST', 'https://example.test'),
+                json={'candidates': [{'content': {'parts': [{'text': json.dumps({
+                    'summary': data['description'], 'observations': {}})}]}}]})
+            result = guest.post('/api/public/extract', json=data)
+            self.assertEqual(result.status_code, 200)
+            self.assertTrue(result.json()['available'])
+            self.assertEqual(guest.post('/api/public/extract', json=data,
+                headers={'Origin': 'https://other.example.test'}).status_code, 403)
+            self.assertEqual(guest.post('/api/public/extract', json={**data,
+                'fictional_confirmation': False}).status_code, 422)
+            with patch('backend.public_portal.limit', side_effect=__import__('fastapi').HTTPException(429, 'Limited')):
+                self.assertEqual(guest.post('/api/public/extract', json=data).status_code, 429)
