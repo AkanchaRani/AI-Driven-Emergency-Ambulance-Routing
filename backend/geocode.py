@@ -34,6 +34,14 @@ def local_results(query, selected_city=None):
         places.extend((f'{site}, {city["name"]}', city["nodes"][node]) for site, node in city["sites"].items())
         results.extend({"label": label, "point": point, "city": slug, "source": "simulation"}
                        for label, point in places if query in label.casefold() or (slug == "bengaluru" and query == "bangalore"))
+    if not results and ',' in query:
+        # A formatted city address may be unavailable from the remote provider.
+        # Offer only the known simulation city centre, never a guessed street.
+        city_name = query.split(',', 1)[0].strip()
+        for slug, city in CITIES.items():
+            if (not selected_city or selected_city == slug) and city_name == city['name'].casefold():
+                results.append({'label': city['name'], 'point': city['center'],
+                                'city': slug, 'source': 'simulation'})
     return results[:8]
 
 

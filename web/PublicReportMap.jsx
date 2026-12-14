@@ -103,6 +103,8 @@ export function PublicPlaceLookup({point, selected, configured, onSelect, onReso
       const outcome = await api('/public/map/search','POST',{query},AbortSignal.any([controller.signal,AbortSignal.timeout(16000)]));
       if (currentSearch.current!==controller || controller.signal.aborted) return;
       setMatches(outcome.results);
+      if (outcome.results.length && outcome.warning && outcome.results.every(item=>item.source==='simulation'))
+        setSearchNote('Address service unavailable. Choose an approximate simulation point and adjust the pin.');
       if (!outcome.results.length) setSearchNote(outcome.warning?
         'Address lookup is temporarily unavailable. You can still place a pin.' :
         'No matching place. Try a nearby public landmark or use the map.');

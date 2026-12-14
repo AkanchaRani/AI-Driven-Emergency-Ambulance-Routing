@@ -104,6 +104,14 @@ class GeographicDispatchTest(unittest.TestCase):
         self.assertIsNone(empty["phone"])
         self.assertEqual(empty["departments"], [])
 
+    def test_full_city_address_falls_back_to_approximate_point(self):
+        with patch.object(geography.geocode, 'geocoder_config', return_value=None), \
+             patch.object(geography.photon, 'get', return_value=(None, 'unavailable')):
+            result = geography.search_india('Phagwara, Phagwara Tahsil, Punjab, India')
+            self.assertEqual(result['results'], [{'label': 'Phagwara',
+                'point': CITIES['phagwara']['center'], 'city': 'phagwara', 'source': 'simulation'}])
+            self.assertEqual(geography.search_india('Unknown Street, Punjab')['results'], [])
+
     def test_provider_failure_and_fleet_coverage(self):
         with patch.object(geography, "discover", return_value=([], "unavailable")):
             result = self.client.post("/api/recommend", json={

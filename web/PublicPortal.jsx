@@ -307,7 +307,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
       try {const result=await api('/public/map/reverse','POST',{latitude:value[0],longitude:value[1]},AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]));label=result.label || null;} catch {}
       if(controller.signal.aborted) return;
       setPending({...candidate,label,resolving:false});setLocating(false);
-      setGeoNote(label?'Review the approximate detected address before confirming.':'Address could not be resolved. Confirm coordinates or search manually.');
+      setGeoNote(label?'Review the approximate detected address before confirming.':'GPS coordinates received. Address lookup is unavailable. Confirm the pin if correct, or search manually.');
     },failure=>{
       if(controller.signal.aborted) return;
       setGeoNote(failure.code===1 ? 'Location permission was denied. Search for the address or place a pin.' :
@@ -445,7 +445,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
             <option value="">India-wide map</option>{Object.entries(cities ?? {}).map(([name,entry])=><option key={name} value={name}>{entry.name}</option>)}</select></label>
           {graph && mapConfig && <>
             <PublicPlaceLookup point={point} selected={mappedPlace} onResolved={item=>setMappedPlace(previous=>({...previous,...item,source:previous?.source || item.source}))} configured={mapConfig.nationwide_search} onSelect={item=>{
-              pickPoint(item.point);setMappedPlace(item);
+              pickPoint(item.point);setCity(item.city || '');setMappedPlace(item);
             }}/>
             <div className="public-map-tools"><p>Click the map to place a pin, then drag it to adjust.</p>
               <div className="page-actions">
@@ -454,7 +454,7 @@ export function PublicPortal({user, staffSignedIn, onSignOut, sessionError, sess
               </div>
             </div>
             {geoNote && <p className="detail" role="status">{geoNote}</p>}
-            {pending && <div className="patient-fields"><strong>Is this the accident location?</strong><p className="detail">{pending.label || (pending.resolving?'Fetching detected address...':'Address could not be resolved')}{accuracyNote(pending.accuracy)}</p><p className="detail">{pending.point.map(n=>n.toFixed(5)).join(', ')}</p><button type="button" className="secondary" disabled={pending.resolving} onClick={()=>{pickPoint(pending.point);setMappedPlace({...pending,source:'device'});setPinAccuracy(pending.accuracy);setGeoNote(pending.label?'Detected address confirmed.':'Address could not be resolved; device coordinates confirmed.');}}>Confirm as accident location</button><button type="button" className="link-button" onClick={clearCapture}>Dismiss</button></div>}
+            {pending && <div className="patient-fields"><strong>Is this the accident location?</strong><p className="detail">{pending.label || (pending.resolving?'Fetching detected address...':'Address could not be resolved')}{accuracyNote(pending.accuracy)}</p><p className="detail">{pending.point.map(n=>n.toFixed(5)).join(', ')}</p><button type="button" className="secondary" disabled={pending.resolving} onClick={()=>{pickPoint(pending.point);setCity('');setMappedPlace({...pending,source:'device'});setPinAccuracy(pending.accuracy);setGeoNote(pending.label?'Detected address confirmed.':'Address could not be resolved; device coordinates confirmed.');}}>Confirm as accident location</button><button type="button" className="link-button" onClick={clearCapture}>Dismiss</button></div>}
             {Object.keys(graph.sites).length>0 && <label className="field">Demo landmark<select value={landmark} onChange={event=>{
               clearCapture();setLandmark(event.target.value);setMappedPlace(null);setPinAccuracy(null);setPoint(graph.nodes[graph.sites[event.target.value]] ?? null);setGeoNote('');
             }}><option value="">Choose a landmark</option>{Object.keys(graph.sites).map(site=><option key={site}>{site}</option>)}</select></label>}
