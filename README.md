@@ -215,4 +215,3 @@ GitHub hosts the source. Vercel serves the web build and rewrites API requests t
 
 Thanks to the project supervisor and the open-source communities behind OpenStreetMap, Leaflet, OSRM, FastAPI and scikit-learn. Map data is credited to [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-The repository has no standalone project license file. The frontend package metadata contains an ISC field.
