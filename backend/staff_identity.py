@@ -87,6 +87,7 @@ def add_record(payload: RegistryRecord, user: Annotated[dict, Depends(admin.supe
                 raise HTTPException(409, "Employee ID or official email is already registered.")
     except (store.sqlite3.IntegrityError, PostgresIntegrityError):
         raise HTTPException(409, "The official email is already associated with another account.") from None
+    return {"message": "Registry record added."}
 
 
 @router.patch("/registry/{employee_id}", status_code=204)

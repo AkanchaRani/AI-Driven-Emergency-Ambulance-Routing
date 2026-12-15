@@ -34,7 +34,10 @@ class StaffIdentityTests(unittest.TestCase):
         data = dict(employee_id="STAFF-001", full_name="Fictional Person",
                     organization="Simulation Lab", email="crew@example.test", role="crew")
         registry = "/api/staff-identity/registry"
-        self.assertEqual(self.client.post(registry, json={**data, "status":"active"}).status_code, 201)
+        created = self.client.post(registry, json={**data, "status":"active"})
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json(), {"message": "Registry record added."})
+        self.assertTrue(any(record["employee_id"] == data["employee_id"] for record in self.client.get(registry).json()))
         account = dict(**data, username="new-crew", password=PASSWORD)
         approve = "/api/auth/accounts/new-crew"
         with TestClient(app) as guest, patch("backend.email_verification.configured", return_value=True), patch(
