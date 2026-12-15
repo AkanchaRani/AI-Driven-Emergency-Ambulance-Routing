@@ -778,7 +778,7 @@ function App({user,onSignedOut}) {
             {pendingReports.slice(0,3).map(report=><div className="incoming-row" key={report.id}><div><strong>{report.location_label || 'Reported map pin'}</strong><small>{report.assistance} · {cities[report.city]?.name || report.city} · {new Date(report.created_at).toLocaleTimeString()} {readReports.has(report.id)?'':'· New'}</small></div><button type="button" className="primary" disabled={working} onClick={()=>prepareReport(report)}>Review & Allocate Resources</button></div>)}
             <button type="button" className="link-button" onClick={()=>setTab('Public Reports')}>View all public reports</button>
           </section>}
-          <div className="stats">
+          <div className="stats" id="dispatch-recommendation-start">
             <Stat icon={Siren} label={canDispatch?"Active incidents (workspace)":"Active incidents"} value={data?active.length:'–'} color="orange"/>
             <Stat icon={Ambulance} label={isCrew?"Assigned unit":"Available simulated ambulances"} value={isCrew?user.unit_id:nearbyUnits ?? '—'} color="teal"/>
             <Stat icon={Building2} label={isCrew?"Completed dispatches":canDispatch?"Nearby mapped hospitals":"Simulated hospital inventory"} value={isCrew?missions.filter(m=>m.status==='Completed').length:canDispatch?nearbyHospitalCount ?? '—':hospitals.length} color="blue"/>
@@ -1014,9 +1014,7 @@ function App({user,onSignedOut}) {
                   {area && !area.fleet_configured && !area.temporary_authorized && !area.warning &&
                     <p className="detail">No simulated fleet covers this location. An Admin can open Ambulance fleet and authorize temporary demo units at this address.</p>}
                 </>}
-                {linkedReport ? (analyzing ? <p role="status">Preparing AI recommendations…</p> :
-                  (!plan || !plan.units.length || !plan.hospitals.length || plan.discovery_warning || (!preview && !loadingRoute)) && <button type="button" className="secondary" onClick={()=>analyze(incidentPayload())}>Retry recommendations</button>) :
-                  <button type="submit" disabled={working || analyzing || !data} className="primary wide"><Activity size={16}/>{analyzing?"Analyzing incident…":"Analyze incident"}<ArrowRight size={16}/></button>}
+                {!linkedReport && <button type="submit" disabled={working || analyzing || !data} className="primary wide"><Activity size={16}/>{analyzing?"Analyzing incident…":"Analyze incident"}<ArrowRight size={16}/></button>}
                 <details className="patient-fields"><summary>Traffic, incident notes and severity override</summary>
                 <label className="field">Traffic conditions<select value={form.traffic} onChange={e=>change('traffic',e.target.value)}>
                   {trafficLevels.filter(x=>!incidentPoint || x!=="Road closure").map(x=><option key={x}>{x}</option>)}
@@ -1030,6 +1028,16 @@ function App({user,onSignedOut}) {
                   <PatientFields details={form} onChange={change}/>
                 </details>
                 {!requestId && <button className="secondary wide" type="button" disabled={working} onClick={saveRequest}>{working?'Saving / updating…':'Save emergency request'}</button>}
+                {linkedReport && <><button type="button" className="primary wide" disabled={working || analyzing} onClick={()=>{
+                  if (form.severity_override && form.severity_override.reason.trim().length<3) {
+                    setError('Enter an override reason of at least three characters.');
+                    return;
+                  }
+                  if (observationsKnown(form) && !form.observations_reviewed) change('observations_reviewed',true);
+                  else if (!plan || !plan.units.length || !plan.hospitals.length) analyze(incidentPayload());
+                  document.getElementById('dispatch-recommendation-start')?.scrollIntoView({block:'start',behavior:'smooth'});
+                }}><Activity size={16}/>{analyzing?'Preparing recommendations…':observationsKnown(form)?'Confirm Review & View Recommendations':'View Recommendations (manual)'}<ArrowRight size={16}/></button>
+                <p className="detail">Select an ambulance and hospital in the recommendations, then confirm allocation after reviewing the route preview.</p></>}
                 {plan && plan.mode!=='geographic' && <div className="recommendation">
                   <div className="mission-title"><h3>Recommended dispatch</h3><b className={'severity '+severityClass(plan.severity)}>{plan.severity ?? "Unspecified"}</b></div>
                   <p className="detail">Academic simulation prediction: {plan.predicted_severity ?? "Prediction Unavailable"}{plan.severity && plan.predicted_severity!==plan.severity ? " · Operator-selected simulated severity: "+plan.severity : ""}</p>{plan.predicted_severity && <PatternSummary plan={plan}/>}
