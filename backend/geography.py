@@ -3,6 +3,8 @@ from collections import OrderedDict
 from math import isfinite
 from urllib.parse import urlsplit
 import os
+import json
+from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep, time
 
@@ -272,8 +274,17 @@ def discover(point):
         same_name = nearest.setdefault(record["name"].casefold(), [])
         if not any(distance(item["point"], record["point"]) < .35 for item in same_name):
             same_name.append(record)
-    records = (item for group in nearest.values() for item in group)
-    return sorted(records, key=lambda item: (item["km_air"], item["id"])), warning
+    records = sorted((item for group in nearest.values() for item in group),
+                     key=lambda item: (item["km_air"], item["id"]))
+    if not records and coverage_city(point) == "phagwara":
+        # Dated public OSM records, limited to the original mapped search area.
+        # Never substitute fictional facilities or infer availability.
+        snapshot = json.loads(Path(__file__).with_name("phagwara_mapped_hospitals.json").read_text(encoding="utf-8"))
+        cached = [hospital_record(item, point) for item in snapshot["elements"]]
+        records = sorted(filter(None, cached), key=lambda item: (item["km_air"], item["id"]))
+        if records:
+            warning = "cached_map_data"
+    return records, warning
 
 
 def unit_point(unit):

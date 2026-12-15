@@ -1,0 +1,213 @@
+{
+  "source": "OpenStreetMap via Photon",
+  "retrieved": "2026-12-15",
+  "elements": [
+    {
+      "type": "node",
+      "id": 7150766741,
+      "tags": {
+        "name": "Government Hospital, RAIPUR",
+        "addr:street": "Chiheru Khusropur Link Road",
+        "addr:housenumber": null,
+        "addr:suburb": null,
+        "addr:city": null,
+        "addr:postcode": "144411",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2309913,
+      "lon": 75.6743187,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7150766771,
+      "tags": {
+        "name": "Civil Hospital Phagwara",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": null,
+        "addr:city": "Phagwara",
+        "addr:postcode": "144403",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.230527,
+      "lon": 75.762824,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7059030148,
+      "tags": {
+        "name": "Sharma Children Hospital",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2181286,
+      "lon": 75.7754873,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7065234238,
+      "tags": {
+        "name": "Gee Bee Hospital and Maternity Home",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2199511,
+      "lon": 75.7782254,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7058964861,
+      "tags": {
+        "name": "Gandhi Hospital (P) Ltd",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2165839,
+      "lon": 75.7767253,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7105996895,
+      "tags": {
+        "name": "Parhar Hospital",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2147174,
+      "lon": 75.7757517,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7062747354,
+      "tags": {
+        "name": "Mitra Eye Hospital",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2156877,
+      "lon": 75.7774804,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7104017976,
+      "tags": {
+        "name": "Virk Hospital And Maternity Home",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2129088,
+      "lon": 75.7750523,
+      "provider": "Photon (cached 2026-12-15)"
+    },
+    {
+      "type": "node",
+      "id": 7053504658,
+      "tags": {
+        "name": "Anoop Hospital And Heart Care Centre",
+        "addr:street": null,
+        "addr:housenumber": null,
+        "addr:suburb": "Tibbi",
+        "addr:city": "Phagwara",
+        "addr:postcode": "144401",
+        "website": null,
+        "contact:website": null,
+        "phone": null,
+        "contact:phone": null,
+        "healthcare:speciality": null,
+        "healthcare:specialty": null,
+        "department": null,
+        "departments": null
+      },
+      "lat": 31.2152146,
+      "lon": 75.7773348,
+      "provider": "Photon (cached 2026-12-15)"
+    }
+  ]
+}

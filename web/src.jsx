@@ -803,7 +803,7 @@ function App({user,onSignedOut}) {
                     'Fleet coverage issue: No configured simulated fleet covers this incident. Ask an Administrator to configure resources or authorize a temporary fleet.'}</p>}
                   </div><div className="allocation-choice"><h4>Nearby real hospitals</h4>
                   <p className="detail">Mapped locations only. Medical suitability, capacity and emergency availability are unverified. Candidates are ranked by estimated travel time and distance.</p>
-                  {plan.discovery_warning && <p role="status">Hospital discovery is temporarily unavailable ({plan.discovery_warning}). No hospital results have been invented.</p>}
+                  {plan.discovery_warning && <p role="status">{plan.discovery_warning==="cached_map_data"?"Showing saved OpenStreetMap hospital records from 15 December 2026. Live discovery unavailable; availability and suitability are unverified.":"Hospital discovery is temporarily unavailable. No hospital results have been invented."}</p>}
                   {!plan.hospitals.length && !plan.discovery_warning && <p>No mapped hospitals returned within {plan.radius_km} km.</p>}
                   {(!plan.hospitals.length || plan.discovery_warning) && <button type="button" className="secondary" disabled={analyzing || working} onClick={()=>analyze(incidentPayload())}>Retry hospital discovery</button>}
                   {plan.hospitals.length>0 && <>

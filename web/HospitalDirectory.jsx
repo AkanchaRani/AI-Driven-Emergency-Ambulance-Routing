@@ -76,7 +76,7 @@ export function HospitalDirectory({cities, city, initialPlace, mapData, renderMa
       <GeographicCredit/>
       <p className="detail">Listings describe mapped geography. PulseRoute cannot verify care or contact hospitals.</p>
       {!result && !error && <p role="status">Finding nearby hospitals…</p>}
-      {(result?.warning || error) && <p role="status">{error || 'Hospital data service unavailable or busy.'}{' '}
+      {(result?.warning || error) && <p role="status">{error || (result?.warning==='cached_map_data'?'Showing saved OpenStreetMap records from 15 December 2026. Live availability is unverified.':'Hospital data service unavailable or busy.')}{' '}
         <button type="button" className="secondary" onClick={()=>{setError('');setResult(null);setRetry(n=>n+1);}}>Retry hospital search</button></p>}
       {result && !result.warning && !records.length && <p>No mapped hospitals match this area and filter.</p>}
       {records.length > 0 && <ul className="directory-list">{records.map(hospital=><li key={hospital.id}>

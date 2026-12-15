@@ -112,6 +112,20 @@ class GeographicDispatchTest(unittest.TestCase):
                 'point': CITIES['phagwara']['center'], 'city': 'phagwara', 'source': 'simulation'}])
             self.assertEqual(geography.search_india('Unknown Street, Punjab')['results'], [])
 
+    def test_phagwara_cached_mapped_hospitals_on_provider_failure(self):
+        with patch.object(geography.overpass, "get", return_value=(None, "unavailable")), \
+             patch.object(geography.photon, "get", return_value=(None, "unavailable")):
+            point = CITIES["phagwara"]["center"]
+            records, warning = geography.discover(point)
+            self.assertEqual(warning, "cached_map_data")
+            self.assertTrue(records)
+            self.assertIn("Civil Hospital Phagwara", [record["name"] for record in records])
+            self.assertTrue(all(record["id"].startswith("osm-") and record["km_air"] <= geography.hospital_radius()
+                                and record["bed_availability"] is None for record in records))
+            other, warning = geography.discover(CITIES["delhi"]["center"])
+            self.assertEqual(other, [])
+            self.assertEqual(warning, "unavailable")
+
     def test_provider_failure_and_fleet_coverage(self):
         with patch.object(geography, "discover", return_value=([], "unavailable")):
             result = self.client.post("/api/recommend", json={
